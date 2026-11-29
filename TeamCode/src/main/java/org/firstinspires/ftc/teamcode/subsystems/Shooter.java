@@ -36,6 +36,7 @@ public class Shooter {
     private final KalmanFilter1D rpmFilter = new KalmanFilter1D();
     private boolean wasSpinning = false;
     private double power = 0;
+    private double batteryVolts = 12.0; // read once per update()
     private String mode = "OFF"; // OFF, BANG-BANG or PIDF
     private boolean bangActive = false; // remembered between loops for the enter/exit thresholds
 
@@ -48,6 +49,12 @@ public class Shooter {
     private double shotBangSec = 0, lastBangSec = 0; // time spent at full power during a shot
     private int bangTriggers = 0;                    // times bang-bang switched on since START
     private int shotsMeasured = 0;
+
+    // CSV log of the flywheel (see Constants.LOG_SHOOTER_CSV). Opened on the first update().
+    private CsvLogger csv = null;
+    private final ElapsedTime csvTimer = new ElapsedTime();
+    private final ElapsedTime csvLoopTimer = new ElapsedTime();
+    private boolean feeding = false; // logging only: is the transfer pushing balls in?
 
     public Shooter(HardwareMap hardwareMap) {
         // Same motor setup as TeleOpTest, so RPM readings match.
@@ -72,6 +79,7 @@ public class Shooter {
     /** Run the velocity controller. Call once per loop. */
     public void update() {
         rawRpm = flywheel.getRPM();
+        batteryVolts = battery.getVoltage(); // one hub read per loop, reused below
         if (Constants.USE_KALMAN) {
             // Start the filter at the real reading when the flywheel turns on, so it doesn't lag from 0.
             if (targetRpm > 0 && !wasSpinning) {
@@ -90,12 +98,12 @@ public class Shooter {
             bangActive = false;
         } else {
             // Always run the PIDF so its timer and error history stay current.
-            double voltageScale = Constants.NOMINAL_VOLTAGE / Math.max(battery.getVoltage(), 1.0);
+            double voltageScale = Constants.NOMINAL_VOLTAGE / Math.max(batteryVolts, 1.0);
             double pidfPower = flywheel.controller(targetRpm, currentRpm) * voltageScale;
 
             // Two thresholds: turn on below ENTER, turn off once within EXIT.
             double error = targetRpm - currentRpm;
-            if (!Constants.USE_BANG_BANG) {
+            if (!Constants.USE_BANG_BANG || Constants.SHOOTER_OPEN_LOOP) {
                 bangActive = false;
             } else if (error > Constants.BANG_BANG_ENTER_RPM) {
                 bangActive = true;
@@ -107,7 +115,12 @@ public class Shooter {
                 bangTriggers++;
             }
 
-            if (bangActive) {
+            if (Constants.SHOOTER_OPEN_LOOP) {
+                // Fixed power, no feedback (for comparing with PIDF).
+                bangActive = false;
+                power = Constants.OPEN_LOOP_POWER;
+                mode = "OPEN-LOOP";
+            } else if (bangActive) {
                 // Far below target: full power to spin up / recover after a shot.
                 power = 1.0;
                 mode = "BANG-BANG";
@@ -128,7 +141,42 @@ public class Shooter {
         wasAtSpeed = atSpeed;
 
         measureShot();
+        logCsv();
     }
+
+    /** One CSV row per loop while Constants.LOG_SHOOTER_CSV is on. */
+    private void logCsv() {
+        if (!Constants.LOG_SHOOTER_CSV) return;
+        if (csv == null) {
+            csv = new CsvLogger("shooter",
+                    "time_s,loop_ms,target_rpm,current_rpm,raw_rpm,power,mode,feeding,flywheel_amps,battery_v");
+            csvTimer.reset();
+            csvLoopTimer.reset();
+        }
+        double loopMs = csvLoopTimer.milliseconds();
+        csvLoopTimer.reset();
+        csv.log(String.format(java.util.Locale.US, "%.3f", csvTimer.seconds()),
+                String.format(java.util.Locale.US, "%.1f", loopMs),
+                Math.round(targetRpm), Math.round(currentRpm), Math.round(rawRpm),
+                String.format(java.util.Locale.US, "%.3f", power), mode,
+                feeding ? 1 : 0,
+                String.format(java.util.Locale.US, "%.2f", flywheel.getCurrent()),
+                String.format(java.util.Locale.US, "%.2f", batteryVolts));
+    }
+
+    /** For the CSV log only: tell the shooter whether the transfer is feeding balls right now. */
+    public void setFeeding(boolean feeding) {
+        this.feeding = feeding;
+    }
+
+    /** Save and close the CSV file. Call once when the OpMode ends. */
+    public void closeLog() {
+        if (csv != null) csv.close();
+    }
+
+    /** Where the CSV is being written, or "off". */
+    public String getLogPath() { return csv == null ? "off" : csv.getPath(); }
+    public int getLogRows() { return csv == null ? 0 : csv.getRows(); }
 
     /**
      * Shot meter (telemetry only, doesn't change control). A "shot" starts when the RPM
@@ -223,6 +271,7 @@ public class Shooter {
     public int getBangTriggers() { return bangTriggers; }
     public double getEncoderTicksPerSec() { return flywheel.getTicksPerSecond(); }
     public int getEncoderPosition() { return flywheel.getEncoderPosition(); }
-    public double getBatteryVoltage() { return battery.getVoltage(); }
+    /** Battery voltage read in the last update(). */
+    public double getBatteryVoltage() { return batteryVolts; }
     public double getFlywheelCurrent() { return flywheel.getCurrent(); }
 }

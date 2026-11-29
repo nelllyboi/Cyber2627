@@ -41,7 +41,25 @@ public class Constants {
     // --- Driver 1 controls ---
     public static double DEADZONE          = 0.1;  // stick values smaller than this count as 0
     public static double TURN_CAP          = 0.8;  // max turn power (after squaring)
-    public static double SLOW_MODE         = 0.4;  // drive scale while right bumper is held
+    // Final TeleOp stick feel (all live in Dashboard):
+    //   power = MIN_POWER + (1 - MIN_POWER) * (stick past deadzone) ^ CURVE
+    // MIN_POWER makes the robot start moving as soon as the stick leaves the deadzone
+    // (before, squaring gave only 0.25 power at half stick, too little to move).
+    // CURVE 1 = linear, 2 = old squared feel; in between = fine control but quick response.
+    public static double MAX_DRIVE_POWER   = 0.9;  // top drive/strafe power at full left stick (0-1)
+    public static double TURN_SENSITIVITY  = 0.4;  // turn power at full right stick (0-1)
+    public static double DRIVE_CURVE       = 1.5;  // stick response curve for drive, strafe and turn
+    public static double DRIVE_MIN_POWER   = 0.08; // power just outside the deadzone. Raise if it still won't creep, lower if it jumps
+    // Smoothing: how fast drive/strafe/turn power may RISE, in power per second.
+    // 3.0 = 0 to full in about 0.33 s. Lower = smoother, less twitchy; 0 = off (instant).
+    // Slowing down and stopping are never delayed.
+    public static double DRIVE_RAMP_PER_SEC = 3.0;
+    // Same drive speed at any battery level: drive powers are scaled by
+    // DRIVE_NOMINAL_VOLTAGE / battery voltage (like the flywheel). Full stick can't go past
+    // 1.0, so keep MAX_DRIVE_POWER below 1 or a low battery tops out slightly slower.
+    public static boolean DRIVE_VOLTAGE_COMP    = true;
+    public static double  DRIVE_NOMINAL_VOLTAGE = 12.0;
+    public static double SLOW_MODE         = 0.4;  // drive/strafe scale while right bumper is held (turning is not slowed)
     public static double TRIGGER_THRESHOLD = 0.5;  // trigger counts as pressed above this
 
     // --- Ball block servo ---
@@ -61,7 +79,8 @@ public class Constants {
     // The sign of INTAKE_POWER / TRANSFER_POWER / TRANSFER2_POWER sets which way
     // each motor spins. Feeding uses the same signs at FEED_POWER strength.
     public static double FEED_POWER = 1.0;       // intake power while feeding a shot
-    public static double TRANSFER_SPEED = 1.0;   // transfer1 + transfer2 power (0-1) when intaking AND feeding
+    public static double TRANSFER_SPEED  = 1.0;  // transfer1 power (0-1) when intaking AND feeding
+    public static double TRANSFER2_SPEED = 0.6;  // transfer2 power (0-1) when intaking AND feeding (2026-11-28, was 1.0)
 
     // --- Shooter (velocity control) ---
     public static double NOMINAL_VOLTAGE = 12.0; // battery voltage the flywheel gains were tuned at
@@ -74,35 +93,56 @@ public class Constants {
     //   in between                              -> keep doing whatever it was doing
     // Bang-bang only pushes forward, never brakes. Keep ENTER > EXIT.
     public static boolean USE_BANG_BANG     = true;
-    public static double BANG_BANG_ENTER_RPM = 80; // tuned 2026-11-26 (shots dip ~130 RPM, so every shot triggers it)
-    public static double BANG_BANG_EXIT_RPM  = 60; // tuned 2026-11-26: overshoot ~10 RPM (one encoder step)
+
+    // Open loop = no PIDF, no bang-bang, no voltage scaling: the flywheel just gets
+    // OPEN_LOOP_POWER, like Raw Power TeleOp. For comparing against PIDF in the same OpMode.
+    // Target RPM is still logged, but "ready" and the rumble mean nothing in this mode.
+    public static boolean SHOOTER_OPEN_LOOP = false;
+    public static double  OPEN_LOOP_POWER   = 1.0;
+    public static double BANG_BANG_ENTER_RPM = 60; // 2026-11-28: full power once 60 below target. 40 chattered ~10x/s with no balls (shooter_023); shots dip 180+ so they still trigger it
+    public static double BANG_BANG_EXIT_RPM  = 0;  // 2026-11-28: stay at full power until back up to target (was 60)
 
     // Shot meter (telemetry only): measures each shot's dip, recovery time and overshoot.
-    public static double SHOT_METER_DIP_RPM   = 100; // a drop bigger than this counts as a shot
+    public static double SHOT_METER_DIP_RPM   = 60;  // a drop bigger than this counts as a shot (was 100; brass wheels cut single-shot dips to ~100)
     public static double SHOT_METER_BACK_RPM  = 20;  // "recovered" = back within this of target
     public static double SHOT_METER_WATCH_SEC = 0.5; // watch this long after recovering for overshoot
 
     // Kalman filter on the flywheel RPM reading (smooths the ~35 RPM encoder steps).
     // When on, PIDF, bang-bang, "ready" and the shot meter all use the filtered RPM.
     // More smoothing = more lag (bang-bang notices a dip later), so test bursts with it on.
+    // CSV log of target/current RPM, power, mode and battery, one row per loop.
+    // Saved on the Control Hub in /sdcard/FIRST/data/shooter_<date-time>.csv (about 1 MB per 2 min).
+    public static boolean LOG_SHOOTER_CSV = true; // TODO set false once shooter tuning is done
+    // Optional tag added to the next CSV file name, e.g. "2300burst" -> shooter_007_2300burst.csv.
+    // Set it in Dashboard before pressing INIT/START. Letters, digits, - and _ only.
+    public static String LOG_LABEL = "";
+
     public static boolean USE_KALMAN = false; // off = exactly the tuned behavior
     public static double KALMAN_Q = 100;      // bigger = follows changes faster, less smoothing
     public static double KALMAN_R = 100;      // bigger = more smoothing, more lag
 
     // --- Auto shooting ---
     public static double START_SHOT_RPM   = 2200; // same as TeleOp shot RPM; TODO check it scores from the auto start pose
-    public static double SHOT_DIP_RPM     = 200;  // TODO measure: RPM drop below target that means a ball went through
+    public static double SHOT_DIP_RPM     = 60;   // RPM drop that means a ball went through (was 200; heavier flywheel dips only ~85-190). TODO check in auto
     public static int    PRELOAD_COUNT    = 4;    // balls shot in auto (G407: never more than 4)
-    public static double SPIN_UP_TIMEOUT  = 2.5;  // s, give up shooting and go park if never at speed
+    public static double SPIN_UP_TIMEOUT  = 8.0;  // s, give up shooting and go park if never at speed. Sweep 2026-11-28 (heavy flywheel, 12.8 V): 0 -> 2200 within tolerance at 5.4 s, steady 'ready' at ~6.2 s. 8 s leaves margin for a weaker battery
     public static double FEED_TIMEOUT     = 1.0;  // s, per ball: stop feeding if no dip is seen
-    public static double RECOVER_TIMEOUT  = 0.8;  // s, feed the next ball even if not fully back to speed
-    public static double SHOOT_TIME_CAP   = 5.0;  // s, total shooting time before we leave to park
+    public static double RECOVER_TIMEOUT  = 1.5;  // s, feed the next ball even if not fully back to speed (was 0.8; heavier flywheel recovers slower)
+    public static double SHOOT_TIME_CAP   = 18.0; // s, total shooting time incl. spin-up before we leave to park (was 5.0). Worst case 8 + 4 x (1.0 + 1.5) = 18. TODO check park still fits before AUTO_STOP_TIME
     public static double AUTO_STOP_TIME   = 29.5; // s, everything stops by here (AUTO is 30 s)
 
     // --- TeleOp shooting ---
-    public static double TELEOP_MAX_RPM  = 2600;  // dpad cap; real top speed ~2600-2700 at 12.4-12.5 V
+    public static double TELEOP_MAX_RPM  = 3000;  // dpad cap; top speed 3375 at 13.6 V after 2026-11-28 hardware change (was 2600)
     public static double TELEOP_SHOT_RPM = 2200;  // shot RPM at START and on Dpad Left (tested 2026-11-26)
     public static int    READY_RUMBLE_MS = 200;   // rumble length when the shooter becomes ready
+
+    // --- Loop speed ---
+    // Telemetry is only sent this often (not every loop). Sending ~60 lines every loop was
+    // a big part of the ~45 ms loop. Controls and the flywheel still update every loop.
+    public static int    TELEMETRY_INTERVAL_MS = 50;
+    // Skip a flywheel setPower() when the power changed less than this (each write is a hub
+    // command, a few ms). 0 is always written right away so stopping is never skipped.
+    public static double POWER_WRITE_THRESHOLD = 0.005;
     // Show every motor's current (amps) in FinalTeleOp. Each read slows the loop a few ms,
     // so turn this off for matches.
     public static boolean SHOW_MOTOR_CURRENT = true;

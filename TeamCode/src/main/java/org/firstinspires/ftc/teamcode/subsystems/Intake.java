@@ -38,19 +38,19 @@ public class Intake {
         transfer2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
     }
 
-    /** Collect balls: intake at full power, both transfer motors at TRANSFER_SPEED. */
+    /** Collect balls: intake at full power, transfer1 at TRANSFER_SPEED, transfer2 at TRANSFER2_SPEED. */
     public void intake() {
         intake.setPower(Math.signum(Constants.INTAKE_POWER));
         transfer.setPower(Math.signum(Constants.TRANSFER_POWER) * Constants.TRANSFER_SPEED);
-        transfer2.setPower(Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER_SPEED);
+        transfer2.setPower(Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER2_SPEED);
         feeding = false;
     }
 
-    /** Push balls into the shooter: intake at FEED_POWER, transfer motors at TRANSFER_SPEED. */
+    /** Push balls into the shooter: intake at FEED_POWER, transfer1/transfer2 at TRANSFER_SPEED/TRANSFER2_SPEED. */
     public void feed() {
         intake.setPower(Math.signum(Constants.INTAKE_POWER) * Constants.FEED_POWER);
         transfer.setPower(Math.signum(Constants.TRANSFER_POWER) * Constants.TRANSFER_SPEED);
-        transfer2.setPower(Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER_SPEED);
+        transfer2.setPower(Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER2_SPEED);
         feeding = true;
     }
 
@@ -59,10 +59,10 @@ public class Intake {
         intake.setPower(on ? Math.signum(Constants.INTAKE_POWER) : 0);
     }
 
-    /** Manual control: both transfer motors at TRANSFER_SPEED or off. */
+    /** Manual control: transfer1 at TRANSFER_SPEED and transfer2 at TRANSFER2_SPEED, or off. */
     public void setTransfer(boolean on) {
         transfer.setPower(on ? Math.signum(Constants.TRANSFER_POWER) * Constants.TRANSFER_SPEED : 0);
-        transfer2.setPower(on ? Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER_SPEED : 0);
+        transfer2.setPower(on ? Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER2_SPEED : 0);
     }
 
     public void stopFeed() {

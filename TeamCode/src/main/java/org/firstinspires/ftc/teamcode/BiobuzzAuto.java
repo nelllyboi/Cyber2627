@@ -116,6 +116,7 @@ public class BiobuzzAuto extends LinearOpMode {
 
         stopEverything();
         shooter.update();
+        shooter.closeLog();
     }
 
     private void runStateMachine() {

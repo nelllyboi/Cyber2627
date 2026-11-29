@@ -4,6 +4,8 @@ import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.hardware.lynx.LynxModule;
+import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
@@ -13,17 +15,15 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  * Final TeleOp for Cyber2627.
  *
  * Driver 1 (gamepad1) drives, intakes and shoots:
- *   Left stick Y    - forward / back
+ *   Left stick Y    - forward / back (max MAX_DRIVE_POWER)
  *   Left stick X    - strafe
- *   Right stick X   - turn (capped at TURN_CAP)
- *   Right bumper    - hold for slow mode (SLOW_MODE)
+ *   Right stick X   - turn (max TURN_SENSITIVITY)
+ *   Right bumper    - hold for slow mode (SLOW_MODE, drive/strafe only, turning stays full)
  *   EVERYTHING IS MANUAL: each mechanism has its own button and nothing
  *   starts, stops or moves by itself. Combine buttons freely.
  *   Left trigger    - hold: intake motor
- *   Left bumper     - hold: both transfer motors
+ *   Left bumper     - hold: both transfer motors (feed shots)
  *   Right trigger   - hold: flywheel at shot RPM (buzz when at speed)
- *   A               - ball block OPEN
- *   B               - ball block CLOSED (starts CLOSED at START)
  *   Dpad Up / Down  - shot RPM +/- RPM_STEP (between 0 and TELEOP_MAX_RPM)
  *   Dpad Left       - reset shot RPM to TELEOP_SHOT_RPM
  *   Y               - toggle flywheel spinning at shot RPM without holding RT
@@ -36,10 +36,14 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  * Driving is robot-centric: forward is always the way the robot faces.
  *   Rumble          - short buzz when the shooter becomes ready
  *
- * Driver 2 (gamepad2): not yet. Add controls in handleDriver2().
+ * Driver 2 (gamepad2):
+ *   A               - ball block OPEN
+ *   B               - ball block CLOSED (starts CLOSED at START)
+ *   Left trigger    - hold: intake motor (same as driver 1 LT, either one works)
+ *   Left bumper     - hold: both transfer motors (same as driver 1 LB, either one works)
  *
- * Every stick input is: deadzone -> square (keeping the sign) -> scale.
- * Squaring gives fine control near the center and full power at the edge.
+ * Every stick input is: deadzone -> response curve (DRIVE_MIN_POWER, DRIVE_CURVE) -> scale.
+ * The robot starts moving just past the deadzone and reaches full power at the edge.
  *
  * Nothing moves during INIT (G403). All numbers live in Constants.java.
  */
@@ -66,9 +70,23 @@ public class FinalTeleOp extends LinearOpMode {
     private boolean prevY = false;
     private boolean flywheelToggle = false; // Y: keep the flywheel spinning without RT
 
+    private final ElapsedTime telemetryTimer = new ElapsedTime(); // see TELEMETRY_INTERVAL_MS
+
+    // Drive smoothing (see DRIVE_RAMP_PER_SEC): last powers sent and the time since then.
+    private double rampForward = 0, rampStrafe = 0, rampTurn = 0;
+    private final ElapsedTime rampTimer = new ElapsedTime();
+
+
     @Override
     public void runOpMode() {
         telemetry = new MultipleTelemetry(telemetry, FtcDashboard.getInstance().getTelemetry());
+        telemetry.setMsTransmissionInterval(Constants.TELEMETRY_INTERVAL_MS);
+
+        // Bulk reads: all encoder reads from a hub in one loop share a single hub command,
+        // so the loop runs faster and the flywheel controller reacts sooner.
+        for (LynxModule hub : hardwareMap.getAll(LynxModule.class)) {
+            hub.setBulkCachingMode(LynxModule.BulkCachingMode.AUTO);
+        }
 
         drivetrain = new Drivetrain(hardwareMap);
         intake = new Intake(hardwareMap);
@@ -84,13 +102,18 @@ public class FinalTeleOp extends LinearOpMode {
             handleDriver2();
 
             shooter.update();
-            sendTelemetry();
+            // Telemetry is slow, so only send it every TELEMETRY_INTERVAL_MS.
+            if (telemetryTimer.milliseconds() >= Constants.TELEMETRY_INTERVAL_MS) {
+                telemetryTimer.reset();
+                sendTelemetry();
+            }
         }
 
         drivetrain.stop();
         intake.stopFeed();
         shooter.stop();
         shooter.update();
+        shooter.closeLog();
     }
 
     // ---------------------------------------------------------------------
@@ -122,20 +145,56 @@ public class FinalTeleOp extends LinearOpMode {
         slowMode = gamepad1.right_bumper;
 
         // Stick up is negative on the gamepad, so flip Y.
-        double forward = shape(-gamepad1.left_stick_y);
-        double strafe  = shape(gamepad1.left_stick_x);
-        double turn    = shape(gamepad1.right_stick_x) * Constants.TURN_CAP;
+        double forward = shape(-gamepad1.left_stick_y) * Constants.MAX_DRIVE_POWER;
+        double strafe  = shape(gamepad1.left_stick_x)  * Constants.MAX_DRIVE_POWER;
+        double turn    = shape(gamepad1.right_stick_x) * Constants.TURN_SENSITIVITY;
         if (Constants.INVERT_FORWARD) forward = -forward;
         if (Constants.INVERT_STRAFE)  strafe  = -strafe;
         if (Constants.INVERT_TURN)    turn    = -turn;
 
         if (slowMode) {
+            // Slow mode slows driving and strafing only, not turning.
             forward *= Constants.SLOW_MODE;
             strafe  *= Constants.SLOW_MODE;
-            turn    *= Constants.SLOW_MODE;
         }
 
-        drivetrain.drive(forward, strafe, turn);
+        // Same speed at any battery level (battery read by the shooter once per loop).
+        double driveScale = driveVoltageScale();
+        forward *= driveScale;
+        strafe  *= driveScale;
+        turn    *= driveScale;
+
+        // Smooth the start: power can only rise DRIVE_RAMP_PER_SEC per second.
+        double maxStep = Constants.DRIVE_RAMP_PER_SEC * Math.min(rampTimer.seconds(), 0.1);
+        rampTimer.reset();
+        rampForward = ramp(rampForward, forward, maxStep);
+        rampStrafe  = ramp(rampStrafe,  strafe,  maxStep);
+        rampTurn    = ramp(rampTurn,    turn,    maxStep);
+
+        drivetrain.drive(rampForward, rampStrafe, rampTurn);
+    }
+
+    /** DRIVE_NOMINAL_VOLTAGE / battery voltage, or 1 when off or the reading is bad. */
+    private double driveVoltageScale() {
+        if (!Constants.DRIVE_VOLTAGE_COMP) return 1.0;
+        double volts = shooter.getBatteryVoltage();
+        if (volts < 6.0) return 1.0; // bad/zero reading (happens at stop): don't jump
+        return Constants.DRIVE_NOMINAL_VOLTAGE / volts;
+    }
+
+    /**
+     * Move from current toward target. Speeding up is limited to maxStep per loop;
+     * slowing down, stopping or reversing toward 0 happens right away.
+     * DRIVE_RAMP_PER_SEC <= 0 turns smoothing off.
+     */
+    private static double ramp(double current, double target, double maxStep) {
+        if (Constants.DRIVE_RAMP_PER_SEC <= 0) return target;
+        boolean speedingUp = Math.abs(target) > Math.abs(current) && Math.signum(target) != -Math.signum(current);
+        if (!speedingUp) {
+            // Slowing down or changing direction: drop to the target (or to 0 first when reversing).
+            return Math.signum(target) == -Math.signum(current) && current != 0 ? 0 : target;
+        }
+        return current + Math.max(-maxStep, Math.min(maxStep, target - current));
     }
 
     private void intakeAndShoot() {
@@ -145,14 +204,16 @@ public class FinalTeleOp extends LinearOpMode {
         }
         prevY = gamepad1.y;
 
-        intakeOn   = gamepad1.left_trigger  > Constants.TRIGGER_THRESHOLD;
-        transferOn = gamepad1.left_bumper;
+        // Intake and transfer: either driver can run them (LT / LB on either gamepad).
+        intakeOn   = gamepad1.left_trigger > Constants.TRIGGER_THRESHOLD
+                  || gamepad2.left_trigger > Constants.TRIGGER_THRESHOLD;
+        transferOn = gamepad1.left_bumper || gamepad2.left_bumper;
         flywheelOn = gamepad1.right_trigger > Constants.TRIGGER_THRESHOLD || flywheelToggle;
 
-        // Ball block: ONLY A and B move it.
-        if (gamepad1.a) {
+        // Ball block: ONLY driver 2's A and B move it.
+        if (gamepad2.a) {
             blockOpen = true;
-        } else if (gamepad1.b) {
+        } else if (gamepad2.b) {
             blockOpen = false;
         }
         if (blockOpen) {
@@ -161,14 +222,16 @@ public class FinalTeleOp extends LinearOpMode {
             shooter.closeBallBlock();
         }
 
-        // Each mechanism follows only its own button.
-        intake.setIntake(intakeOn);
-        intake.setTransfer(transferOn);
         if (flywheelOn) {
             shooter.setTargetRpm(shotRpm);
         } else {
             shooter.stop();
         }
+
+        // Each mechanism follows only its own button: LT = intake, LB = transfer.
+        intake.setIntake(intakeOn);
+        intake.setTransfer(transferOn);
+        shooter.setFeeding(transferOn); // CSV log marks when the transfer is pushing
 
         // Rumble once on the change from not-ready to ready.
         boolean ready = shooter.isReady();
@@ -191,10 +254,17 @@ public class FinalTeleOp extends LinearOpMode {
     // Helpers
     // ---------------------------------------------------------------------
 
-    /** Deadzone, then square while keeping the sign. */
+    /**
+     * Deadzone, then the response curve, keeping the sign:
+     * just past the deadzone = DRIVE_MIN_POWER, full stick = 1.0.
+     */
     private static double shape(double value) {
-        if (Math.abs(value) < Constants.DEADZONE) return 0;
-        return Math.copySign(value * value, value);
+        double mag = Math.abs(value);
+        if (mag < Constants.DEADZONE) return 0;
+        double t = Math.min(1.0, (mag - Constants.DEADZONE) / (1.0 - Constants.DEADZONE));
+        double out = Constants.DRIVE_MIN_POWER
+                + (1.0 - Constants.DRIVE_MIN_POWER) * Math.pow(t, Constants.DRIVE_CURVE);
+        return Math.copySign(out, value);
     }
 
     private void sendTelemetry() {
@@ -211,10 +281,13 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("LAST SHOT full power (s)", shooter.getLastBangSec());
         telemetry.addData("Bang-bang triggers", shooter.getBangTriggers());
         telemetry.addData("Shots measured", shooter.getShotsMeasured());
+        telemetry.addData("CSV log", shooter.getLogPath());
+        telemetry.addData("CSV rows", shooter.getLogRows());
         telemetry.addData("Drive mode", "ROBOT-CENTRIC");
         telemetry.addData("Slow mode", slowMode ? "ON" : "OFF");
-        telemetry.addData("Intake (LT)", intakeOn ? "ON" : "off");
-        telemetry.addData("Transfer (LB)", transferOn ? "ON" : "off");
+        telemetry.addData("Drive voltage scale", driveVoltageScale());
+        telemetry.addData("Intake (LT, either driver)", intakeOn ? "ON" : "off");
+        telemetry.addData("Transfer (LB, either driver)", transferOn ? "ON" : "off");
         telemetry.addData("Flywheel (RT / Y)", flywheelOn ? "ON" : "off");
         telemetry.addData("Shot RPM (dpad)", shotRpm);
         telemetry.addData("Target RPM", shooter.getTargetRpm());
@@ -270,7 +343,7 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Wheels FL/FR/BL/BR", "%.2f / %.2f / %.2f / %.2f",
                 drivetrain.getFrontLeftPower(), drivetrain.getFrontRightPower(),
                 drivetrain.getBackLeftPower(), drivetrain.getBackRightPower());
-        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  A=block open  B=block closed  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off");
+        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off | D2: A=block open  B=block closed  LT=intake  LB=transfer");
         telemetry.update();
 
     }

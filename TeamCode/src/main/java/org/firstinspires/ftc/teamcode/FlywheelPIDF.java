@@ -50,13 +50,13 @@ public class FlywheelPIDF {
     private double lastReferenceRPM = 0;
 
     // PID gains
-    public static double kP = 0.002;
+    public static double kP = 0.004; // 2026-11-28: 0.008 swung power 0.14-0.68 per encoder step (shooter_023)
     public static double kI = 0.0;
     public static double kD = 0.0;
 
     // Feedforward gains
-    public static double kS = 0.315475;   // static friction (power), Flywheel Characterize 2026-11-26 after dead-spot fix
-    public static double kV = 0.00027061; // velocity feedforward (power / flywheel RPM), same run, R² 0.9979
+    public static double kS = 0.221338;   // static friction (power), Flywheel Characterize 2026-11-28 after 2x counter roller + brass wheels + bearing fix
+    public static double kV = 0.000272; // velocity feedforward (power / flywheel RPM), same run, R² 0.9959, 13.6 V start
     public static double kA = 0;              // acceleration feedforward (per-loop change in target RPM)
 
     /** Dual-motor flywheel. */
@@ -117,11 +117,23 @@ public class FlywheelPIDF {
         return pid + ksTerm + kvTerm + kaTerm;
     }
 
+    private double lastWrittenPower = Double.NaN; // NaN = nothing written yet
+
+    /**
+     * Set flywheel power. Skips the hub write if the power barely changed
+     * (Constants.POWER_WRITE_THRESHOLD), but a change to exactly 0 is always written.
+     */
     public void setPower(double power) {
+        boolean stopping = power == 0 && lastWrittenPower != 0;
+        if (!stopping && !Double.isNaN(lastWrittenPower)
+                && Math.abs(power - lastWrittenPower) < Constants.POWER_WRITE_THRESHOLD) {
+            return;
+        }
         flywheel.setPower(power);
         if (flywheel2 != null) {
             flywheel2.setPower(power);
         }
+        lastWrittenPower = power;
     }
 
     public double getCurrent() {
