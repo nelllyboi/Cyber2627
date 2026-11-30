@@ -39,6 +39,7 @@ public class Shooter {
     private double batteryVolts = 12.0; // read once per update()
     private String mode = "OFF"; // OFF, BANG-BANG or PIDF
     private boolean bangActive = false; // remembered between loops for the enter/exit thresholds
+    private boolean feedforwardOnly = false; // true: kS + kV * RPM only, no PID, no bang-bang
 
     // Shot meter state (see measureShot)
     private final ElapsedTime shotTimer = new ElapsedTime();
@@ -76,6 +77,14 @@ public class Shooter {
         setTargetRpm(0);
     }
 
+    /**
+     * true: power = (kS + kV * target RPM) * voltage scale, with no PID feedback
+     * and no bang-bang. Default false (normal PIDF + bang-bang).
+     */
+    public void setFeedforwardOnly(boolean on) {
+        feedforwardOnly = on;
+    }
+
     /** Run the velocity controller. Call once per loop. */
     public void update() {
         rawRpm = flywheel.getRPM();
@@ -103,7 +112,7 @@ public class Shooter {
 
             // Two thresholds: turn on below ENTER, turn off once within EXIT.
             double error = targetRpm - currentRpm;
-            if (!Constants.USE_BANG_BANG || Constants.SHOOTER_OPEN_LOOP) {
+            if (!Constants.USE_BANG_BANG || Constants.SHOOTER_OPEN_LOOP || feedforwardOnly) {
                 bangActive = false;
             } else if (error > Constants.BANG_BANG_ENTER_RPM) {
                 bangActive = true;
@@ -115,7 +124,12 @@ public class Shooter {
                 bangTriggers++;
             }
 
-            if (Constants.SHOOTER_OPEN_LOOP) {
+            if (feedforwardOnly) {
+                // No feedback: measured feedforward only, scaled for battery voltage.
+                bangActive = false;
+                power = (FlywheelPIDF.kS + FlywheelPIDF.kV * targetRpm) * voltageScale;
+                mode = "FEEDFORWARD";
+            } else if (Constants.SHOOTER_OPEN_LOOP) {
                 // Fixed power, no feedback (for comparing with PIDF).
                 bangActive = false;
                 power = Constants.OPEN_LOOP_POWER;

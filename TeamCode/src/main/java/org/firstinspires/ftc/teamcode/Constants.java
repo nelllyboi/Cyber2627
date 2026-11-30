@@ -47,7 +47,7 @@ public class Constants {
     // (before, squaring gave only 0.25 power at half stick, too little to move).
     // CURVE 1 = linear, 2 = old squared feel; in between = fine control but quick response.
     public static double MAX_DRIVE_POWER   = 0.9;  // top drive/strafe power at full left stick (0-1)
-    public static double TURN_SENSITIVITY  = 0.4;  // turn power at full right stick (0-1)
+    public static double TURN_SENSITIVITY  = 0.5;  // turn power at full right stick (0-1). Was 0.4 (2026-11-29: a bit faster)
     public static double DRIVE_CURVE       = 1.5;  // stick response curve for drive, strafe and turn
     public static double DRIVE_MIN_POWER   = 0.08; // power just outside the deadzone. Raise if it still won't creep, lower if it jumps
     // Smoothing: how fast drive/strafe/turn power may RISE, in power per second.
@@ -59,7 +59,7 @@ public class Constants {
     // 1.0, so keep MAX_DRIVE_POWER below 1 or a low battery tops out slightly slower.
     public static boolean DRIVE_VOLTAGE_COMP    = true;
     public static double  DRIVE_NOMINAL_VOLTAGE = 12.0;
-    public static double SLOW_MODE         = 0.4;  // drive/strafe scale while right bumper is held (turning is not slowed)
+    public static double SLOW_MODE         = 0.4;  // drive/strafe/turn scale while RB, LT (intake) or LB (transfer) is held on gamepad1
     public static double TRIGGER_THRESHOLD = 0.5;  // trigger counts as pressed above this
 
     // --- Ball block servo ---
@@ -133,7 +133,7 @@ public class Constants {
 
     // --- TeleOp shooting ---
     public static double TELEOP_MAX_RPM  = 3000;  // dpad cap; top speed 3375 at 13.6 V after 2026-11-28 hardware change (was 2600)
-    public static double TELEOP_SHOT_RPM = 2200;  // shot RPM at START and on Dpad Left (tested 2026-11-26)
+    public static double TELEOP_SHOT_RPM = 1500;  // shot RPM at START and on Dpad Left (2026-11-29)
     public static int    READY_RUMBLE_MS = 200;   // rumble length when the shooter becomes ready
 
     // --- Loop speed ---
