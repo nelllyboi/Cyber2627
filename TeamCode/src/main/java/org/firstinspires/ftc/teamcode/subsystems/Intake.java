@@ -70,6 +70,11 @@ public class Intake {
         intake.setPower(Math.signum(dir) * Math.signum(Constants.INTAKE_POWER));
     }
 
+    /** Run the intake slowly in its normal direction at INTAKE_IDLE_POWER. */
+    public void setIntakeIdle() {
+        intake.setPower(Math.signum(Constants.INTAKE_POWER) * Constants.INTAKE_IDLE_POWER);
+    }
+
     /** Manual control with direction: 1 = normal, -1 = reversed, 0 = off. Same speeds as setTransfer. */
     public void setTransferDirection(int dir) {
         double d = Math.signum(dir);

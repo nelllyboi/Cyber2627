@@ -80,7 +80,8 @@ public class Constants {
     // each motor spins. Feeding uses the same signs at FEED_POWER strength.
     public static double FEED_POWER = 1.0;       // intake power while feeding a shot
     public static double TRANSFER_SPEED  = 1.0;  // transfer1 power (0-1) when intaking AND feeding
-    public static double TRANSFER2_SPEED = 0.6;  // transfer2 power (0-1) when intaking AND feeding (2026-11-28, was 1.0)
+    public static double TRANSFER2_SPEED = 0.8;  // transfer2 power (0-1) when intaking AND feeding (2026-11-29, was 0.6)
+    public static double INTAKE_IDLE_POWER = 0.15; // intake power (0-1) in Final TeleOp when LT isn't held; 0 = off
 
     // --- Shooter (velocity control) ---
     public static double NOMINAL_VOLTAGE = 12.0; // battery voltage the flywheel gains were tuned at

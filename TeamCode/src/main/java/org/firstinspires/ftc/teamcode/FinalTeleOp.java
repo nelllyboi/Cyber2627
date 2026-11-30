@@ -244,7 +244,14 @@ public class FinalTeleOp extends LinearOpMode {
 
         // Each mechanism follows only its own button: LT = intake, LB = transfer.
         // Reverse wins if forward is held at the same time.
-        intake.setIntakeDirection(intakeReverse ? -1 : intakeOn ? 1 : 0);
+        // With neither intake button held, the intake idles slowly (INTAKE_IDLE_POWER).
+        if (intakeReverse) {
+            intake.setIntakeDirection(-1);
+        } else if (intakeOn) {
+            intake.setIntakeDirection(1);
+        } else {
+            intake.setIntakeIdle();
+        }
         intake.setTransferDirection(transferReverse ? -1 : transferOn ? 1 : 0);
         shooter.setFeeding(transferOn && !transferReverse); // CSV log marks when the transfer is pushing
 
@@ -301,7 +308,7 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Drive mode", "ROBOT-CENTRIC");
         telemetry.addData("Slow mode", slowMode ? "ON" : "OFF");
         telemetry.addData("Drive voltage scale", driveVoltageScale());
-        telemetry.addData("Intake (LT / D2 RT rev)", intakeReverse ? "REVERSE" : intakeOn ? "ON" : "off");
+        telemetry.addData("Intake (LT / D2 RT rev)", intakeReverse ? "REVERSE" : intakeOn ? "ON" : "idle");
         telemetry.addData("Transfer (LB / D2 RB rev)", transferReverse ? "REVERSE" : transferOn ? "ON" : "off");
         telemetry.addData("Flywheel (RT / Y)", flywheelOn ? "ON" : "off");
         telemetry.addData("Shot RPM (dpad)", shotRpm);
