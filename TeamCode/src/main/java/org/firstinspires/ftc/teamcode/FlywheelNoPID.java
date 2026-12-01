@@ -80,7 +80,7 @@ public class FlywheelNoPID extends LinearOpMode {
 
         flywheelMotor = hardwareMap.get(DcMotorEx.class, FLYWHEEL_NAME);
         flywheelMotor.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
-        flywheelMotor.setDirection(DcMotorSimple.Direction.REVERSE);
+        flywheelMotor.setDirection(Constants.FLYWHEEL_DIRECTION);
 
         intake = hardwareMap.get(DcMotorEx.class, INTAKE_NAME);
         intake.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);

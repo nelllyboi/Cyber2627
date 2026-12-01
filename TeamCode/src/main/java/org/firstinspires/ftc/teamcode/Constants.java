@@ -1,6 +1,7 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.acmerobotics.dashboard.config.Config;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 
 @Config
 public class Constants {
@@ -10,6 +11,20 @@ public class Constants {
     public static final String TRANSFER_NAME   = "transfer1";
     public static final String TRANSFER2_NAME  = "transfer2";
     public static final String INTAKE_NAME     = "intake";
+
+    // --- Flywheel wiring (final: set in code only, not in Dashboard) ---
+    // The flywheel encoder counts the OPPOSITE way to the motor. Our own PIDF (Shooter) works
+    // around it by flipping the encoder sign, but the hub's setVelocity can't: it would push the
+    // motor to full power. Before using Final TeleOp Velocity:
+    //   1. Swap the red/black power wires of the "shooter" motor (motor side or hub side).
+    //   2. Set FLYWHEEL_WIRES_SWAPPED = true and redeploy.
+    // Every flywheel OpMode reads the two values below, so they all keep spinning the right way.
+    // Wrong setting = flywheel spins BACKWARD. Test on blocks with no balls after changing it.
+    public static final boolean FLYWHEEL_WIRES_SWAPPED = true; // 2026-11-30: shooter motor power wires swapped
+    public static final DcMotorSimple.Direction FLYWHEEL_DIRECTION =
+            FLYWHEEL_WIRES_SWAPPED ? DcMotorSimple.Direction.FORWARD : DcMotorSimple.Direction.REVERSE;
+    /** Multiply getVelocity() by this so + = flywheel spinning the shooting way. */
+    public static final double FLYWHEEL_ENCODER_SIGN = FLYWHEEL_WIRES_SWAPPED ? 1.0 : -1.0;
     public static final String BALL_BLOCK_NAME = "ballBlock";
     // Flower intake bar servos (names from the Driver Station config)
     public static final String FLOWER1_NAME = "flower1";
@@ -64,8 +79,8 @@ public class Constants {
 
     // --- Ball block servo ---
     // Used by FinalTeleOp, BallBlockTest (A/B buttons) and BiobuzzAuto.
-    public static double BALL_BLOCK_OPEN   = 0.47;  // balls can pass into the flywheel
-    public static double BALL_BLOCK_CLOSED = 0.85;  // balls are held back
+    public static double BALL_BLOCK_OPEN   = 0.57;   // balls can pass into the flywheel (2026-11-30, was 0.47)
+    public static double BALL_BLOCK_CLOSED = 0.95;   // balls are held back (2026-11-30, was 0.85)
 
     // --- Flywheel ---
     public static double RPM_STEP  = 100;   // RPM change per dpad press
@@ -78,10 +93,10 @@ public class Constants {
 
     // The sign of INTAKE_POWER / TRANSFER_POWER / TRANSFER2_POWER sets which way
     // each motor spins. Feeding uses the same signs at FEED_POWER strength.
-    public static double FEED_POWER = 1.0;       // intake power while feeding a shot
-    public static double TRANSFER_SPEED  = 1.0;  // transfer1 power (0-1) when intaking AND feeding
+    public static double FEED_POWER = 0.8;       // intake power while feeding a shot
+    public static double TRANSFER_SPEED  = 0.8;  // transfer1 power (0-1) when intaking AND feeding (2026-11-30, was 1.0)
     public static double TRANSFER2_SPEED = 0.8;  // transfer2 power (0-1) when intaking AND feeding (2026-11-29, was 0.6)
-    public static double INTAKE_IDLE_POWER = 0.15; // intake power (0-1) in Final TeleOp when LT isn't held; 0 = off
+    public static double INTAKE_IDLE_POWER = 0.15; // intake power (0-1) in Final TeleOp when driver 1 LT / driver 2 Y aren't held; 0 = off
 
     // --- Shooter (velocity control) ---
     public static double NOMINAL_VOLTAGE = 12.0; // battery voltage the flywheel gains were tuned at
@@ -97,10 +112,10 @@ public class Constants {
 
     // Open loop = no PIDF, no bang-bang, no voltage scaling: the flywheel just gets
     // OPEN_LOOP_POWER, like Raw Power TeleOp. For comparing against PIDF in the same OpMode.
-    // Target RPM is still logged, but "ready" and the rumble mean nothing in this mode.
+    // Target RPM is still logged, but "ready" means nothing in this mode.
     public static boolean SHOOTER_OPEN_LOOP = false;
     public static double  OPEN_LOOP_POWER   = 1.0;
-    public static double BANG_BANG_ENTER_RPM = 60; // 2026-11-28: full power once 60 below target. 40 chattered ~10x/s with no balls (shooter_023); shots dip 180+ so they still trigger it
+    public static double BANG_BANG_ENTER_RPM = 40; // 2026-11-28: full power once 60 below target. 40 chattered ~10x/s with no balls (shooter_023); shots dip 180+ so they still trigger it
     public static double BANG_BANG_EXIT_RPM  = 0;  // 2026-11-28: stay at full power until back up to target (was 60)
 
     // Shot meter (telemetry only): measures each shot's dip, recovery time and overshoot.
@@ -134,8 +149,10 @@ public class Constants {
 
     // --- TeleOp shooting ---
     public static double TELEOP_MAX_RPM  = 3000;  // dpad cap; top speed 3375 at 13.6 V after 2026-11-28 hardware change (was 2600)
-    public static double TELEOP_SHOT_RPM = 1500;  // shot RPM at START and on Dpad Left (2026-11-29)
-    public static int    READY_RUMBLE_MS = 200;   // rumble length when the shooter becomes ready
+    public static double TELEOP_SHOT_RPM = 1550;  // shot RPM at START and on Dpad Left (2026-11-30, was 1500)
+    // Flywheel speed while RT / Y are off (after START only). Cuts spin-up time; costs some motor heat.
+    // 0 = flywheel stops when not shooting (old behavior).
+    public static double FLYWHEEL_IDLE_RPM = 1000;
 
     // --- Loop speed ---
     // Telemetry is only sent this often (not every loop). Sending ~60 lines every loop was

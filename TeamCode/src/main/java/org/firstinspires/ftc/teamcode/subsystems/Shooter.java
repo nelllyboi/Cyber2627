@@ -61,7 +61,7 @@ public class Shooter {
         // Same motor setup as TeleOpTest, so RPM readings match.
         DcMotorEx motor = hardwareMap.get(DcMotorEx.class, Constants.FLYWHEEL_NAME);
         motor.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
-        motor.setDirection(DcMotorSimple.Direction.REVERSE);
+        motor.setDirection(Constants.FLYWHEEL_DIRECTION);
         flywheel = new FlywheelPIDF(hardwareMap, motor);
 
         ballBlock = hardwareMap.get(Servo.class, Constants.BALL_BLOCK_NAME);

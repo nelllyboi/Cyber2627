@@ -146,7 +146,7 @@ public class FlywheelPIDF {
 
     /** Raw encoder velocity in ticks per second (same sign as getRPM()). */
     public double getTicksPerSecond() {
-        return -flywheel.getVelocity();
+        return Constants.FLYWHEEL_ENCODER_SIGN * flywheel.getVelocity();
     }
 
     /** Raw encoder position in ticks (counts since the hub started). */
@@ -155,7 +155,7 @@ public class FlywheelPIDF {
     }
 
     public double getRPM() {
-        double velocityTicksPerSecond = -flywheel.getVelocity();
+        double velocityTicksPerSecond = Constants.FLYWHEEL_ENCODER_SIGN * flywheel.getVelocity();
         return (velocityTicksPerSecond / TICKS_PER_REV) * 60.0;
     }
 

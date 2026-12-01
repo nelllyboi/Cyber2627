@@ -64,7 +64,7 @@ public class RawPowerTeleOp extends LinearOpMode {
         // Same motor setup as Shooter, so direction and RPM readings match.
         flywheel = hardwareMap.get(DcMotorEx.class, Constants.FLYWHEEL_NAME);
         flywheel.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        flywheel.setDirection(DcMotorSimple.Direction.REVERSE);
+        flywheel.setDirection(Constants.FLYWHEEL_DIRECTION);
         flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
         ballBlock = hardwareMap.get(Servo.class, Constants.BALL_BLOCK_NAME);
@@ -140,7 +140,7 @@ public class RawPowerTeleOp extends LinearOpMode {
 
     /** Flywheel RPM from the encoder (same math as FlywheelPIDF.getRPM). Telemetry only. */
     private double flywheelRpm() {
-        return -flywheel.getVelocity() / FlywheelPIDF.TICKS_PER_REV * 60.0;
+        return Constants.FLYWHEEL_ENCODER_SIGN * flywheel.getVelocity() / FlywheelPIDF.TICKS_PER_REV * 60.0;
     }
 
     private static double shape(double value) {

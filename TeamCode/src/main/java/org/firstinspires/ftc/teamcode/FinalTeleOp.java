@@ -25,7 +25,8 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  *   starts, stops or moves by itself. Combine buttons freely.
  *   Left trigger    - hold: intake motor
  *   Left bumper     - hold: both transfer motors (feed shots)
- *   Right trigger   - hold: flywheel at shot RPM (buzz when at speed)
+ *   Right trigger   - hold: flywheel at shot RPM ("SHOOTER: READY" on top of telemetry when at speed)
+ *                     With RT and Y off, the flywheel idles at FLYWHEEL_IDLE_RPM (0 = stops).
  *   Dpad Up / Down  - shot RPM +/- RPM_STEP (between 0 and TELEOP_MAX_RPM)
  *   Dpad Left       - reset shot RPM to TELEOP_SHOT_RPM
  *   Y               - toggle flywheel spinning at shot RPM without holding RT
@@ -36,13 +37,15 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  * and edit kP/kS/kV/kA under FlywheelPIDF in the Configuration tab (save each edit).
  *
  * Driving is robot-centric: forward is always the way the robot faces.
- *   Rumble          - short buzz when the shooter becomes ready
+ *   No rumble (our controllers don't have it): the first telemetry line shows shooter status.
  *
  * Driver 2 (gamepad2):
- *   A               - ball block OPEN
- *   B               - ball block CLOSED (starts CLOSED at START)
- *   Left trigger    - hold: intake motor (same as driver 1 LT, either one works)
- *   Left bumper     - hold: both transfer motors (same as driver 1 LB, either one works)
+ *   A               - ball block OPEN + intake idle OFF
+ *   B               - ball block CLOSED + intake idle back ON (starts CLOSED, idle ON at START)
+ *   Y               - hold: intake motor (same as driver 1 LT)
+ *   Left trigger    - hold: transfer2 only
+ *   Left bumper     - hold: transfer1 only
+ *   (Driver 2 holds LT + LB to run both transfers, same as driver 1 LB.)
  *   Right trigger   - hold: intake motor REVERSED (spit balls out / unjam)
  *   Right bumper    - hold: both transfer motors REVERSED
  *   (Reverse wins if forward is held at the same time.)
@@ -62,16 +65,17 @@ public class FinalTeleOp extends LinearOpMode {
 
     // Driver 1 state
     private boolean slowMode = false;
-    private boolean intakeOn = false;    // LT held
-    private boolean transferOn = false;  // LB held
+    private boolean intakeOn = false;     // driver 1 LT or driver 2 Y held
+    private boolean transfer1On = false;  // driver 1 LB or driver 2 LB held
+    private boolean transfer2On = false;  // driver 1 LB or driver 2 LT held
     private boolean intakeReverse = false;   // driver 2 RT held
     private boolean transferReverse = false; // driver 2 RB held
     private boolean flywheelOn = false;  // RT held or Y toggle
     private boolean blockOpen = false; // ball block: A = open, B = closed
+    private boolean intakeIdleOn = true; // slow intake roll when no intake button is held: A = off, B = on
     private double shotRpm = Constants.TELEOP_SHOT_RPM; // changed with dpad up/down/left
 
     // Previous-loop values, for edge detection (react to the change, not every loop)
-    private boolean prevShooterReady = false;
     private boolean prevDpadUp = false;
     private boolean prevDpadDown = false;
     private boolean prevY = false;
@@ -215,20 +219,25 @@ public class FinalTeleOp extends LinearOpMode {
         }
         prevY = gamepad1.y;
 
-        // LT / LB on either gamepad run intake / transfer normally;
-        // driver 2 RT / RB run them reversed.
-        intakeOn        = gamepad1.left_trigger > Constants.TRIGGER_THRESHOLD
+        // Driver 1: LT = intake, LB = both transfers.
+        // Driver 2: Y = intake, LB = transfer1 only, LT = transfer2 only.
+        // Driver 2 RT reverses the intake, RB reverses both transfers.
+        intakeOn        = gamepad1.left_trigger > Constants.TRIGGER_THRESHOLD || gamepad2.y;
+        transfer1On     = gamepad1.left_bumper || gamepad2.left_bumper;
+        transfer2On     = gamepad1.left_bumper
                        || gamepad2.left_trigger > Constants.TRIGGER_THRESHOLD;
-        transferOn      = gamepad1.left_bumper || gamepad2.left_bumper;
         intakeReverse   = gamepad2.right_trigger > Constants.TRIGGER_THRESHOLD;
         transferReverse = gamepad2.right_bumper;
         flywheelOn = gamepad1.right_trigger > Constants.TRIGGER_THRESHOLD || flywheelToggle;
 
         // Ball block: ONLY driver 2's A and B move it.
+        // Driver 2 A also stops the intake idle; B turns it back on.
         if (gamepad2.a) {
             blockOpen = true;
+            intakeIdleOn = false;
         } else if (gamepad2.b) {
             blockOpen = false;
+            intakeIdleOn = true;
         }
         if (blockOpen) {
             shooter.openBallBlock();
@@ -236,13 +245,10 @@ public class FinalTeleOp extends LinearOpMode {
             shooter.closeBallBlock();
         }
 
-        if (flywheelOn) {
-            shooter.setTargetRpm(shotRpm);
-        } else {
-            shooter.stop();
-        }
+        // Off = idle speed (FLYWHEEL_IDLE_RPM, 0 = stop) so the next spin-up is shorter.
+        shooter.setTargetRpm(flywheelOn ? shotRpm : Math.max(0, Constants.FLYWHEEL_IDLE_RPM));
 
-        // Each mechanism follows only its own button: LT = intake, LB = transfer.
+        // Each motor follows only its own buttons (see above).
         // Reverse wins if forward is held at the same time.
         // With neither intake button held, the intake idles slowly (INTAKE_IDLE_POWER).
         if (intakeReverse) {
@@ -250,23 +256,21 @@ public class FinalTeleOp extends LinearOpMode {
         } else if (intakeOn) {
             intake.setIntakeDirection(1);
         } else {
-            intake.setIntakeIdle();
+            if (intakeIdleOn) {
+                intake.setIntakeIdle();
+            } else {
+                intake.setIntakeDirection(0);
+            }
         }
-        intake.setTransferDirection(transferReverse ? -1 : transferOn ? 1 : 0);
-        shooter.setFeeding(transferOn && !transferReverse); // CSV log marks when the transfer is pushing
-
-        // Rumble once on the change from not-ready to ready.
-        boolean ready = shooter.isReady();
-        if (ready && !prevShooterReady) {
-            gamepad1.rumble(Constants.READY_RUMBLE_MS);
-        }
-        prevShooterReady = ready;
+        intake.setTransfer1Direction(transferReverse ? -1 : transfer1On ? 1 : 0);
+        intake.setTransfer2Direction(transferReverse ? -1 : transfer2On ? 1 : 0);
+        shooter.setFeeding((transfer1On || transfer2On) && !transferReverse); // CSV log marks when a transfer is pushing
     }
 
     // ---------------------------------------------------------------------
     // Driver 2 (gamepad2) - TODO
     // Planned: RPM offsets, calibration, failsafes. Read gamepad2 here and use
-    // the same edge-detection pattern as prevShooterReady above.
+    // the same edge-detection pattern as prevDpadUp above.
     // ---------------------------------------------------------------------
 
     private void handleDriver2() {
@@ -289,7 +293,19 @@ public class FinalTeleOp extends LinearOpMode {
         return Math.copySign(out, value);
     }
 
+    /** One line for the drivers: is it safe to feed a ball? */
+    private String shooterStatus() {
+        if (!flywheelOn) {
+            return shooter.getTargetRpm() > 0
+                    ? String.format(java.util.Locale.US, "idle (%.0f RPM)", shooter.getCurrentRpm())
+                    : "off";
+        }
+        if (shooter.isReady()) return "READY - SHOOT";
+        return String.format(java.util.Locale.US, "spinning up %.0f / %.0f", shooter.getCurrentRpm(), shotRpm);
+    }
+
     private void sendTelemetry() {
+        telemetry.addData("SHOOTER", shooterStatus());
         telemetry.addData("Flywheel mode", shooter.getMode());
         telemetry.addData("Bang-bang active (1/0)", "BANG-BANG".equals(shooter.getMode()) ? 1 : 0); // number so Dashboard can graph it
         telemetry.addData("Current RPM", shooter.getCurrentRpm());
@@ -308,9 +324,11 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Drive mode", "ROBOT-CENTRIC");
         telemetry.addData("Slow mode", slowMode ? "ON" : "OFF");
         telemetry.addData("Drive voltage scale", driveVoltageScale());
-        telemetry.addData("Intake (LT / D2 RT rev)", intakeReverse ? "REVERSE" : intakeOn ? "ON" : "idle");
-        telemetry.addData("Transfer (LB / D2 RB rev)", transferReverse ? "REVERSE" : transferOn ? "ON" : "off");
-        telemetry.addData("Flywheel (RT / Y)", flywheelOn ? "ON" : "off");
+        telemetry.addData("Intake (LT / D2 Y / D2 RT rev)", intakeReverse ? "REVERSE" : intakeOn ? "ON" : intakeIdleOn ? "idle" : "off (D2 A)");
+        telemetry.addData("Transfer1 (LB / D2 LB / D2 RB rev)", transferReverse ? "REVERSE" : transfer1On ? "ON" : "off");
+        telemetry.addData("Transfer2 (LB / D2 LT / D2 RB rev)", transferReverse ? "REVERSE" : transfer2On ? "ON" : "off");
+        telemetry.addData("Flywheel (RT / Y)", flywheelOn ? "ON" : "idle");
+        telemetry.addData("Idle RPM", Constants.FLYWHEEL_IDLE_RPM);
         telemetry.addData("Shot RPM (dpad)", shotRpm);
         telemetry.addData("Target RPM", shooter.getTargetRpm());
         telemetry.addData("Flywheel on (Y)", flywheelToggle);
@@ -358,14 +376,14 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Bang-bang on", Constants.USE_BANG_BANG);
         telemetry.addData("Bang-bang enter (RPM below)", Constants.BANG_BANG_ENTER_RPM);
         telemetry.addData("Bang-bang exit (RPM below)", Constants.BANG_BANG_EXIT_RPM);
-        telemetry.addData("Shooter ready", shooter.isReady());
+        telemetry.addData("Shooter ready", flywheelOn && shooter.isReady());
         telemetry.addData("Ball block", blockOpen
                 ? "OPEN (" + Constants.BALL_BLOCK_OPEN + ")"
                 : "CLOSED (" + Constants.BALL_BLOCK_CLOSED + ")");
         telemetry.addData("Wheels FL/FR/BL/BR", "%.2f / %.2f / %.2f / %.2f",
                 drivetrain.getFrontLeftPower(), drivetrain.getFrontRightPower(),
                 drivetrain.getBackLeftPower(), drivetrain.getBackRightPower());
-        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off | D2: A=block open  B=block closed  LT=intake  LB=transfer  RT=intake REV  RB=transfer REV");
+        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off | D2: A=block open+idle off  B=block closed+idle on  Y=intake  LT=transfer2  LB=transfer1  RT=intake REV  RB=transfer REV");
         telemetry.update();
 
     }

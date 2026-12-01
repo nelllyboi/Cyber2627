@@ -48,7 +48,7 @@ public class FlywheelCharacterize extends LinearOpMode {
         // Same motor setup as Shooter, so RPM readings match.
         DcMotorEx motor = hardwareMap.get(DcMotorEx.class, Constants.FLYWHEEL_NAME);
         motor.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
-        motor.setDirection(DcMotorSimple.Direction.REVERSE);
+        motor.setDirection(Constants.FLYWHEEL_DIRECTION);
         FlywheelPIDF flywheel = new FlywheelPIDF(hardwareMap, motor);
         VoltageSensor battery = hardwareMap.voltageSensor.iterator().next();
 

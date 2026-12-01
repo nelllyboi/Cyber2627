@@ -46,7 +46,7 @@ public class AutoRpmShooterTeleOp extends LinearOpMode {
     public void runOpMode() {
         DcMotorEx shooterMotor = hardwareMap.get(DcMotorEx.class, Constants.FLYWHEEL_NAME);
         shooterMotor.setMode(DcMotorEx.RunMode.RUN_WITHOUT_ENCODER);
-        shooterMotor.setDirection(DcMotorSimple.Direction.REVERSE); // same as TeleOpTest
+        shooterMotor.setDirection(Constants.FLYWHEEL_DIRECTION); // same as TeleOpTest
         FlywheelPIDF flywheel = new FlywheelPIDF(hardwareMap, shooterMotor);
 
         HiveVision vision = new HiveVision(hardwareMap, HiveVision.Alliance.ANY);

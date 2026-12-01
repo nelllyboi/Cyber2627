@@ -82,6 +82,16 @@ public class Intake {
         transfer2.setPower(d * Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER2_SPEED);
     }
 
+    /** transfer1 only: 1 = normal, -1 = reversed, 0 = off, at TRANSFER_SPEED. */
+    public void setTransfer1Direction(int dir) {
+        transfer.setPower(Math.signum(dir) * Math.signum(Constants.TRANSFER_POWER) * Constants.TRANSFER_SPEED);
+    }
+
+    /** transfer2 only: 1 = normal, -1 = reversed, 0 = off, at TRANSFER2_SPEED. */
+    public void setTransfer2Direction(int dir) {
+        transfer2.setPower(Math.signum(dir) * Math.signum(Constants.TRANSFER2_POWER) * Constants.TRANSFER2_SPEED);
+    }
+
     public void stopFeed() {
         intake.setPower(0);
         transfer.setPower(0);
