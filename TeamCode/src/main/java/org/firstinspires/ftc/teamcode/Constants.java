@@ -96,7 +96,7 @@ public class Constants {
     public static double FEED_POWER = 0.8;       // intake power while feeding a shot
     public static double TRANSFER_SPEED  = 0.8;  // transfer1 power (0-1) when intaking AND feeding (2026-11-30, was 1.0)
     public static double TRANSFER2_SPEED = 0.8;  // transfer2 power (0-1) when intaking AND feeding (2026-11-29, was 0.6)
-    public static double INTAKE_IDLE_POWER = 0.15; // intake power (0-1) in Final TeleOp when driver 1 LT / driver 2 Y aren't held; 0 = off
+    public static double INTAKE_IDLE_POWER = 0.15; // intake power (0-1) in Final TeleOp when LT (either driver) / driver 2 Y aren't held; 0 = off
 
     // --- Shooter (velocity control) ---
     public static double NOMINAL_VOLTAGE = 12.0; // battery voltage the flywheel gains were tuned at
@@ -138,7 +138,7 @@ public class Constants {
     public static double KALMAN_R = 100;      // bigger = more smoothing, more lag
 
     // --- Auto shooting ---
-    public static double START_SHOT_RPM   = 2200; // same as TeleOp shot RPM; TODO check it scores from the auto start pose
+    public static double START_SHOT_RPM   = 1500; // same as TeleOp shot RPM (2026-12-01, was 2200); TODO check it scores from the auto start pose
     public static double SHOT_DIP_RPM     = 60;   // RPM drop that means a ball went through (was 200; heavier flywheel dips only ~85-190). TODO check in auto
     public static int    PRELOAD_COUNT    = 4;    // balls shot in auto (G407: never more than 4)
     public static double SPIN_UP_TIMEOUT  = 8.0;  // s, give up shooting and go park if never at speed. Sweep 2026-11-28 (heavy flywheel, 12.8 V): 0 -> 2200 within tolerance at 5.4 s, steady 'ready' at ~6.2 s. 8 s leaves margin for a weaker battery
@@ -149,7 +149,7 @@ public class Constants {
 
     // --- TeleOp shooting ---
     public static double TELEOP_MAX_RPM  = 3000;  // dpad cap; top speed 3375 at 13.6 V after 2026-11-28 hardware change (was 2600)
-    public static double TELEOP_SHOT_RPM = 1550;  // shot RPM at START and on Dpad Left (2026-11-30, was 1500)
+    public static double TELEOP_SHOT_RPM = 1500;  // shot RPM at START and on Dpad Left (2026-12-01, was 1550)
     // Flywheel speed while RT / Y are off (after START only). Cuts spin-up time; costs some motor heat.
     // 0 = flywheel stops when not shooting (old behavior).
     public static double FLYWHEEL_IDLE_RPM = 1000;

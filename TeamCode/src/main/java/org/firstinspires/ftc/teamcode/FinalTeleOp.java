@@ -42,10 +42,9 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  * Driver 2 (gamepad2):
  *   A               - ball block OPEN + intake idle OFF
  *   B               - ball block CLOSED + intake idle back ON (starts CLOSED, idle ON at START)
- *   Y               - hold: intake motor (same as driver 1 LT)
- *   Left trigger    - hold: transfer2 only
- *   Left bumper     - hold: transfer1 only
- *   (Driver 2 holds LT + LB to run both transfers, same as driver 1 LB.)
+ *   Left trigger    - hold: intake motor (same as driver 1 LT)
+ *   Left bumper     - hold: both transfer motors (same as driver 1 LB)
+ *   Y               - hold: intake + both transfer motors (same speeds as LT + LB)
  *   Right trigger   - hold: intake motor REVERSED (spit balls out / unjam)
  *   Right bumper    - hold: both transfer motors REVERSED
  *   (Reverse wins if forward is held at the same time.)
@@ -65,9 +64,9 @@ public class FinalTeleOp extends LinearOpMode {
 
     // Driver 1 state
     private boolean slowMode = false;
-    private boolean intakeOn = false;     // driver 1 LT or driver 2 Y held
-    private boolean transfer1On = false;  // driver 1 LB or driver 2 LB held
-    private boolean transfer2On = false;  // driver 1 LB or driver 2 LT held
+    private boolean intakeOn = false;     // LT on either gamepad or driver 2 Y held
+    private boolean transfer1On = false;  // LB on either gamepad or driver 2 Y held
+    private boolean transfer2On = false;  // LB on either gamepad or driver 2 Y held
     private boolean intakeReverse = false;   // driver 2 RT held
     private boolean transferReverse = false; // driver 2 RB held
     private boolean flywheelOn = false;  // RT held or Y toggle
@@ -219,13 +218,14 @@ public class FinalTeleOp extends LinearOpMode {
         }
         prevY = gamepad1.y;
 
-        // Driver 1: LT = intake, LB = both transfers.
-        // Driver 2: Y = intake, LB = transfer1 only, LT = transfer2 only.
+        // Either driver: LT = intake, LB = both transfers.
+        // Driver 2 Y = intake + both transfers.
         // Driver 2 RT reverses the intake, RB reverses both transfers.
-        intakeOn        = gamepad1.left_trigger > Constants.TRIGGER_THRESHOLD || gamepad2.y;
-        transfer1On     = gamepad1.left_bumper || gamepad2.left_bumper;
-        transfer2On     = gamepad1.left_bumper
-                       || gamepad2.left_trigger > Constants.TRIGGER_THRESHOLD;
+        intakeOn        = gamepad1.left_trigger > Constants.TRIGGER_THRESHOLD
+                       || gamepad2.left_trigger > Constants.TRIGGER_THRESHOLD
+                       || gamepad2.y;
+        transfer1On     = gamepad1.left_bumper || gamepad2.left_bumper || gamepad2.y;
+        transfer2On     = gamepad1.left_bumper || gamepad2.left_bumper || gamepad2.y;
         intakeReverse   = gamepad2.right_trigger > Constants.TRIGGER_THRESHOLD;
         transferReverse = gamepad2.right_bumper;
         flywheelOn = gamepad1.right_trigger > Constants.TRIGGER_THRESHOLD || flywheelToggle;
@@ -325,8 +325,8 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Slow mode", slowMode ? "ON" : "OFF");
         telemetry.addData("Drive voltage scale", driveVoltageScale());
         telemetry.addData("Intake (LT / D2 Y / D2 RT rev)", intakeReverse ? "REVERSE" : intakeOn ? "ON" : intakeIdleOn ? "idle" : "off (D2 A)");
-        telemetry.addData("Transfer1 (LB / D2 LB / D2 RB rev)", transferReverse ? "REVERSE" : transfer1On ? "ON" : "off");
-        telemetry.addData("Transfer2 (LB / D2 LT / D2 RB rev)", transferReverse ? "REVERSE" : transfer2On ? "ON" : "off");
+        telemetry.addData("Transfer1 (LB / D2 Y / D2 RB rev)", transferReverse ? "REVERSE" : transfer1On ? "ON" : "off");
+        telemetry.addData("Transfer2 (LB / D2 Y / D2 RB rev)", transferReverse ? "REVERSE" : transfer2On ? "ON" : "off");
         telemetry.addData("Flywheel (RT / Y)", flywheelOn ? "ON" : "idle");
         telemetry.addData("Idle RPM", Constants.FLYWHEEL_IDLE_RPM);
         telemetry.addData("Shot RPM (dpad)", shotRpm);
@@ -383,7 +383,7 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Wheels FL/FR/BL/BR", "%.2f / %.2f / %.2f / %.2f",
                 drivetrain.getFrontLeftPower(), drivetrain.getFrontRightPower(),
                 drivetrain.getBackLeftPower(), drivetrain.getBackRightPower());
-        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off | D2: A=block open+idle off  B=block closed+idle on  Y=intake  LT=transfer2  LB=transfer1  RT=intake REV  RB=transfer REV");
+        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off | D2: A=block open+idle off  B=block closed+idle on  LT=intake  LB=transfer  Y=intake+transfer  RT=intake REV  RB=transfer REV");
         telemetry.update();
 
     }

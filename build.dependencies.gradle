@@ -22,5 +22,5 @@ dependencies {
     // Configuration edits from reaching OpModes. DISABLED for flywheel tuning.
     // To turn AutoTune back on: uncomment this line and move TeamCode/pedro-tuning-disabled/*
     // back into TeamCode/src/main/java/org/firstinspires/ftc/teamcode/pedro/.
-    // implementation 'com.pedropathing:tuning:1.0.3'
+    implementation 'com.pedropathing:tuning:1.0.3'
 }

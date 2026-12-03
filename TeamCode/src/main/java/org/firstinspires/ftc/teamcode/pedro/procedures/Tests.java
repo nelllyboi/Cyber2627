@@ -300,7 +300,9 @@ class TestsLocalization extends TuningOpMode<Boolean> {
         while (opModeIsActive()) {
             drivetrain.drive(new DrivePowers(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x), true);
             localizer.update();
-            telemetry.addData("Pose", localizer.pose());
+            telemetry.addData("X (in)", String.format(java.util.Locale.US, "%.2f", localizer.pose().x()));
+            telemetry.addData("Y (in)", String.format(java.util.Locale.US, "%.2f", localizer.pose().y()));
+            telemetry.addData("Heading (deg)", String.format(java.util.Locale.US, "%.1f", Math.toDegrees(Angle.normalizeSigned(localizer.pose().heading()))));
             telemetry.update();
         }
         return true;
@@ -429,7 +431,9 @@ class TestsOdometry extends TuningOpMode<Boolean> {
                     break;
             }
 
-            telemetry.addData("Pose", localizer.pose());
+            telemetry.addData("X (in)", String.format(java.util.Locale.US, "%.2f", localizer.pose().x()));
+            telemetry.addData("Y (in)", String.format(java.util.Locale.US, "%.2f", localizer.pose().y()));
+            telemetry.addData("Heading (deg)", String.format(java.util.Locale.US, "%.1f", Math.toDegrees(Angle.normalizeSigned(localizer.pose().heading()))));
             telemetry.update();
         }
         return passedX && passedY && passedHeading;
@@ -472,7 +476,9 @@ class TestsPose extends TuningOpMode<Boolean> {
         localizer.update();
         while (opModeIsActive()) {
             localizer.update();
-            telemetry.addData("Pose", localizer.pose());
+            telemetry.addData("X (in)", String.format(java.util.Locale.US, "%.2f", localizer.pose().x()));
+            telemetry.addData("Y (in)", String.format(java.util.Locale.US, "%.2f", localizer.pose().y()));
+            telemetry.addData("Heading (deg)", String.format(java.util.Locale.US, "%.1f", Math.toDegrees(Angle.normalizeSigned(localizer.pose().heading()))));
             telemetry.update();
         }
         return true;
