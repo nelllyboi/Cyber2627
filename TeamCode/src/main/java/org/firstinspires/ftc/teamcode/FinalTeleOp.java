@@ -8,6 +8,7 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
+import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 
@@ -31,6 +32,9 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  *   Dpad Left       - reset shot RPM to TELEOP_SHOT_RPM
  *   Y               - toggle flywheel spinning at shot RPM without holding RT
  *                     (no feeding; for PIDF tuning and pre-spinning)
+ *   A               - flowers to A position (FLOWER1_A_POS / FLOWER2_A_POS)
+ *   B               - flowers to B position (FLOWER1_B_POS / FLOWER2_B_POS)
+ *                     Flowers stay limp until A or B is pressed.
  *
  * PIDF tuning (same as the Nov 11 TeleOp): open FTC Dashboard
  * (http://192.168.43.1:8080/dash), graph Target RPM / Current RPM / Error RPM,
@@ -61,6 +65,7 @@ public class FinalTeleOp extends LinearOpMode {
     private Drivetrain drivetrain;
     private Intake intake;
     private Shooter shooter;
+    private Flower flower;
 
     // Driver 1 state
     private boolean slowMode = false;
@@ -101,6 +106,7 @@ public class FinalTeleOp extends LinearOpMode {
         drivetrain = new Drivetrain(hardwareMap);
         intake = new Intake(hardwareMap);
         shooter = new Shooter(hardwareMap);
+        flower = new Flower(hardwareMap); // limp, no movement in INIT
 
         telemetry.addLine("Ready. Nothing moves until START.");
         telemetry.update();
@@ -124,6 +130,7 @@ public class FinalTeleOp extends LinearOpMode {
         shooter.stop();
         shooter.update();
         shooter.closeLog();
+        flower.limp();
     }
 
     // ---------------------------------------------------------------------
@@ -134,6 +141,7 @@ public class FinalTeleOp extends LinearOpMode {
         driveFromSticks();
         adjustShotRpm();
         intakeAndShoot();
+        flowerButtons();
     }
 
     /** Dpad up/down: shot RPM +/- RPM_STEP (once per press). Dpad left: reset. */
@@ -149,6 +157,15 @@ public class FinalTeleOp extends LinearOpMode {
         }
         prevDpadUp = gamepad1.dpad_up;
         prevDpadDown = gamepad1.dpad_down;
+    }
+
+    /** A / B: flowers to their A or B position. */
+    private void flowerButtons() {
+        if (gamepad1.a) {
+            flower.setPositions(Constants.FLOWER1_A_POS, Constants.FLOWER2_A_POS, "A");
+        } else if (gamepad1.b) {
+            flower.setPositions(Constants.FLOWER1_B_POS, Constants.FLOWER2_B_POS, "B");
+        }
     }
 
     private void driveFromSticks() {
@@ -321,6 +338,7 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Shots measured", shooter.getShotsMeasured());
         telemetry.addData("CSV log", shooter.getLogPath());
         telemetry.addData("CSV rows", shooter.getLogRows());
+        telemetry.addData("Flowers (A / B)", flower.getStatus());
         telemetry.addData("Drive mode", "ROBOT-CENTRIC");
         telemetry.addData("Slow mode", slowMode ? "ON" : "OFF");
         telemetry.addData("Drive voltage scale", driveVoltageScale());
@@ -383,7 +401,7 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Wheels FL/FR/BL/BR", "%.2f / %.2f / %.2f / %.2f",
                 drivetrain.getFrontLeftPower(), drivetrain.getFrontRightPower(),
                 drivetrain.getBackLeftPower(), drivetrain.getBackRightPower());
-        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off | D2: A=block open+idle off  B=block closed+idle on  LT=intake  LB=transfer  Y=intake+transfer  RT=intake REV  RB=transfer REV");
+        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off  A/B=flowers | D2: A=block open+idle off  B=block closed+idle on  LT=intake  LB=transfer  Y=intake+transfer  RT=intake REV  RB=transfer REV");
         telemetry.update();
 
     }
