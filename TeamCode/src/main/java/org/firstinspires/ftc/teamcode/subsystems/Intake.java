@@ -70,6 +70,11 @@ public class Intake {
         intake.setPower(Math.signum(dir) * Math.signum(Constants.INTAKE_POWER));
     }
 
+    /** Run the intake in its normal direction at the given power (0-1). */
+    public void setIntakePower(double power) {
+        intake.setPower(Math.signum(Constants.INTAKE_POWER) * power);
+    }
+
     /** Run the intake slowly in its normal direction at INTAKE_IDLE_POWER. */
     public void setIntakeIdle() {
         intake.setPower(Math.signum(Constants.INTAKE_POWER) * Constants.INTAKE_IDLE_POWER);

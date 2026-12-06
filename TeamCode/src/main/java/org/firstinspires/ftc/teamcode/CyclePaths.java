@@ -58,8 +58,8 @@ public class CyclePaths {
         point9Start = pose(57, 20, 90);
         point9 = pose(57, 9, 90);
         point10Start = pose(57, 9, 90);
-        point10 = pose(11.7574, 105.7526, 270);
-        point10Control1 = pose(15.678, 57.8026, 0);
+        point10 = pose(10.9, 101.1, 270);
+        point10Control1 = pose(14.77, 65.82, 0);
     }
 
     private Pose pose(double x, double y, double heading) {

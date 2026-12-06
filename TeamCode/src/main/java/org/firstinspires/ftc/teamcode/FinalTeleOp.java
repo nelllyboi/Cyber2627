@@ -271,7 +271,7 @@ public class FinalTeleOp extends LinearOpMode {
         if (intakeReverse) {
             intake.setIntakeDirection(-1);
         } else if (intakeOn) {
-            intake.setIntakeDirection(1);
+            intake.setIntakePower(Constants.TELEOP_INTAKE_POWER); // 0.8 while held
         } else {
             if (intakeIdleOn) {
                 intake.setIntakeIdle();
