@@ -1,77 +1,88 @@
 package org.firstinspires.ftc.teamcode;
 
-import com.pedropathing.api.Paths;
 import com.pedropathing.api.PoseFactory;
 import com.pedropathing.math.Pose;
 import com.pedropathing.paths.Path;
 
-/**
- * Auto paths drawn 2026-12-02 (robot center, inches and degrees). Written for RED;
- * BLUE is the mirror image across x = 72. Used by CycleAuto.
- */
+import static com.pedropathing.api.Paths.curve;
+import static com.pedropathing.api.Paths.line;
+
+/** Red-side autonomous paths used by CycleAuto. */
 public class CyclePaths {
     private static final double FIELD_CENTER_X = 72.0;
 
-    private static final double[] START           = {55, 9, 90};
-    private static final double[] POINT_1         = {57, 9, 90};
-    private static final double[] POINT_2         = {8, 20, 270};
-    private static final double[] POINT_2_CONTROL = {37.89, 21.0704, 0};  // heading unused
-    private static final double[] POINT_3         = {8, 14, 270};
-    private static final double[] POINT_4         = {8, 20, 270};
-    private static final double[] POINT_5         = {8, 14, 270};
-    private static final double[] POINT_6         = {57, 9, 90};
-    private static final double[] POINT_6_CONTROL = {37.6647, 24.4206, 0}; // heading unused
-    private static final double[] POINT_7         = {25, 48, 180};
-    private static final double[] POINT_8         = {18, 48, 180};
-    private static final double[] POINT_9         = {25, 48, 180};
-    private static final double[] POINT_10        = {18, 48, 180};
-    private static final double[] POINT_11        = {57, 9, 90};
-    private static final double[] POINT_12        = {12.1505, 106.2318, 270};
-    private static final double[] POINT_12_CONTROL = {14.7719, 65.8232, 0}; // heading unused
-
-    private final PoseFactory poses;
-    private final Pose start, point1, point2, point2Control, point3, point4, point5, point6, point6Control;
-    private final Pose point7, point8, point9, point10, point11, point12, point12Control;
+    private final PoseFactory poseFactory;
+    private final Pose start;
+    private final Pose point1;
+    private final Pose point2Start;
+    private final Pose point2;
+    private final Pose point3Start;
+    private final Pose point3;
+    private final Pose point4Start;
+    private final Pose point4;
+    private final Pose point5Start;
+    private final Pose point5;
+    private final Pose point6Start;
+    private final Pose point6;
+    private final Pose point7Start;
+    private final Pose point7;
+    private final Pose point8Start;
+    private final Pose point8;
+    private final Pose point9Start;
+    private final Pose point9;
+    private final Pose point10Start;
+    private final Pose point10;
+    private final Pose point10Control1;
 
     public CyclePaths(boolean blue) {
-        poses = blue ? PoseFactory.degrees().mirrorX(FIELD_CENTER_X) : PoseFactory.degrees();
-        start = pose(START);
-        point1 = pose(POINT_1);
-        point2 = pose(POINT_2);
-        point2Control = pose(POINT_2_CONTROL);
-        point3 = pose(POINT_3);
-        point4 = pose(POINT_4);
-        point5 = pose(POINT_5);
-        point6 = pose(POINT_6);
-        point6Control = pose(POINT_6_CONTROL);
-        point7 = pose(POINT_7);
-        point8 = pose(POINT_8);
-        point9 = pose(POINT_9);
-        point10 = pose(POINT_10);
-        point11 = pose(POINT_11);
-        point12 = pose(POINT_12);
-        point12Control = pose(POINT_12_CONTROL);
+        poseFactory = blue
+                ? PoseFactory.degrees().mirrorX(FIELD_CENTER_X)
+                : PoseFactory.degrees();
+
+        start = pose(55, 9, 90);
+        point1 = pose(57, 9, 90);
+        point2Start = pose(57, 9, 90);
+        point2 = pose(57, 20, 180);
+        point3Start = pose(57, 20, 180);
+        point3 = pose(57, 9, 180);
+        point4Start = pose(57, 9, 180);
+        point4 = pose(8, 9, 180);
+        point5Start = pose(8, 9, 180);
+        point5 = pose(24, 9, 180);
+        point6Start = pose(24, 9, 180);
+        point6 = pose(8, 9, 180);
+        point7Start = pose(8, 9, 180);
+        point7 = pose(57, 9, 180);
+        point8Start = pose(57, 9, 180);
+        point8 = pose(57, 20, 180);
+        point9Start = pose(57, 20, 90);
+        point9 = pose(57, 9, 90);
+        point10Start = pose(57, 9, 90);
+        point10 = pose(11.7574, 105.7526, 270);
+        point10Control1 = pose(15.678, 57.8026, 0);
     }
 
-    private Pose pose(double[] p) { return poses.of(p[0], p[1], p[2]); }
+    private Pose pose(double x, double y, double heading) {
+        return poseFactory.of(x, y, heading);
+    }
 
-    public Pose start() { return start; }
+    public Pose start() {
+        return start;
+    }
 
-    /** All paths, in driving order. */
+    /** All paths in driving order. Path 1 ends at the shooting location. */
     public Path[] all() {
         return new Path[]{
-                Paths.line(start, point1).linear(start, point1),
-                Paths.curve(point1, point2Control, point2).linear(point1, point2),
-                Paths.line(point2, point3).linear(point2, point3),
-                Paths.line(point3, point4).linear(point3, point4),
-                Paths.line(point4, point5).linear(point4, point5),
-                Paths.curve(point5, point6Control, point6).linear(point5, point6),
-                Paths.line(point6, point7).linear(point6, point7),
-                Paths.line(point7, point8).linear(point7, point8),
-                Paths.line(point8, point9).linear(point8, point9),
-                Paths.line(point9, point10).linear(point9, point10),
-                Paths.line(point10, point11).linear(point10, point11),
-                Paths.curve(point11, point12Control, point12).linear(point11, point12),
+                line(start, point1).linear(start, point1),
+                line(point2Start, point2).linear(point2Start, point2),
+                line(point3Start, point3).linear(point3Start, point3),
+                line(point4Start, point4).linear(point4Start, point4),
+                line(point5Start, point5).linear(point5Start, point5),
+                line(point6Start, point6).linear(point6Start, point6),
+                line(point7Start, point7).linear(point7Start, point7),
+                line(point8Start, point8).linear(point8Start, point8),
+                line(point9Start, point9).linear(point9Start, point9),
+                curve(point10Start, point10Control1, point10).linear(point10Start, point10)
         };
     }
 }

@@ -85,10 +85,10 @@ public class Constants {
     // --- Flower servos (Final TeleOp, gamepad1 A and B) ---
     // The servos face opposite ways, so for each button flower1 + flower2 should add to 1.
     // Both servos stay limp until A or B is pressed.
-    public static double FLOWER1_A_POS = 0.5; // gamepad1 A
-    public static double FLOWER2_A_POS = 0.5;
-    public static double FLOWER1_B_POS = 0.4; // gamepad1 B
-    public static double FLOWER2_B_POS = 0.6;
+    public static double FLOWER1_A_POS = 0.06; // gamepad1 A
+    public static double FLOWER2_A_POS = 0.94;
+    public static double FLOWER1_B_POS = 0.83; // gamepad1 B
+    public static double FLOWER2_B_POS = 0.17;
 
     // --- Flywheel ---
     public static double RPM_STEP  = 100;   // RPM change per dpad press

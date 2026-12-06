@@ -11,8 +11,8 @@ import com.qualcomm.robotcore.hardware.ServoImplEx;
  * Both turn on at START_POS (0.5) when you press start.
  *
  * Controls (gamepad 1):
- *   dpad down - flower1 -0.1 (flower2 +0.1)
- *   dpad up   - flower1 +0.1 (flower2 -0.1)
+ *   dpad down - flower1 -0.01 (flower2 +0.01)
+ *   dpad up   - flower1 +0.01 (flower2 -0.01)
  *
  * Press STOP right away if a servo buzzes or the bar twists.
  */
@@ -20,7 +20,7 @@ import com.qualcomm.robotcore.hardware.ServoImplEx;
 public class FlowerServoSet extends LinearOpMode {
 
     private static final double START_POS = 0.5;
-    private static final double STEP = 0.1;
+    private static final double STEP = 0.01;
 
     @Override
     public void runOpMode() {
@@ -30,7 +30,7 @@ public class FlowerServoSet extends LinearOpMode {
         flower1.setPwmDisable();
         flower2.setPwmDisable();
 
-        telemetry.addLine("Press start: both servos go to 0.5. Dpad down/up = -/+ 0.1.");
+        telemetry.addLine("Press start: both servos go to 0.5. Dpad down/up = -/+ 0.01.");
         telemetry.update();
         waitForStart();
 
@@ -52,7 +52,7 @@ public class FlowerServoSet extends LinearOpMode {
 
             telemetry.addData("flower1", "%.2f", pos);
             telemetry.addData("flower2", "%.2f", 1 - pos);
-            telemetry.addLine("Dpad down = -0.1, dpad up = +0.1. STOP if buzzing.");
+            telemetry.addLine("Dpad down = -0.01, dpad up = +0.01. STOP if buzzing.");
             telemetry.update();
         }
         flower1.setPwmDisable();
