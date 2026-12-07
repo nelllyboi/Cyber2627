@@ -8,7 +8,6 @@ import com.qualcomm.hardware.lynx.LynxModule;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
-import org.firstinspires.ftc.teamcode.subsystems.Flower;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
 import org.firstinspires.ftc.teamcode.subsystems.Shooter;
 
@@ -32,9 +31,8 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  *   Dpad Left       - reset shot RPM to TELEOP_SHOT_RPM
  *   Y               - toggle flywheel spinning at shot RPM without holding RT
  *                     (no feeding; for PIDF tuning and pre-spinning)
- *   A               - flowers to A position (FLOWER1_A_POS / FLOWER2_A_POS)
- *   B               - flowers to B position (FLOWER1_B_POS / FLOWER2_B_POS)
- *                     Flowers stay limp until A or B is pressed.
+ *   X               - toggle ALL OFF: flywheel, intake, transfer1 and transfer2 stop and
+ *                     ignore their buttons (no idle either). Press X again to turn them back on.
  *
  * PIDF tuning (same as the Nov 11 TeleOp): open FTC Dashboard
  * (http://192.168.43.1:8080/dash), graph Target RPM / Current RPM / Error RPM,
@@ -65,7 +63,6 @@ public class FinalTeleOp extends LinearOpMode {
     private Drivetrain drivetrain;
     private Intake intake;
     private Shooter shooter;
-    private Flower flower;
 
     // Driver 1 state
     private boolean slowMode = false;
@@ -84,6 +81,8 @@ public class FinalTeleOp extends LinearOpMode {
     private boolean prevDpadDown = false;
     private boolean prevY = false;
     private boolean flywheelToggle = false; // Y: keep the flywheel spinning without RT
+    private boolean prevX = false;
+    private boolean allOff = false; // X: flywheel, intake and both transfers forced off
 
     private final ElapsedTime telemetryTimer = new ElapsedTime(); // see TELEMETRY_INTERVAL_MS
 
@@ -106,7 +105,6 @@ public class FinalTeleOp extends LinearOpMode {
         drivetrain = new Drivetrain(hardwareMap);
         intake = new Intake(hardwareMap);
         shooter = new Shooter(hardwareMap);
-        flower = new Flower(hardwareMap); // limp, no movement in INIT
 
         telemetry.addLine("Ready. Nothing moves until START.");
         telemetry.update();
@@ -130,7 +128,6 @@ public class FinalTeleOp extends LinearOpMode {
         shooter.stop();
         shooter.update();
         shooter.closeLog();
-        flower.limp();
     }
 
     // ---------------------------------------------------------------------
@@ -141,7 +138,6 @@ public class FinalTeleOp extends LinearOpMode {
         driveFromSticks();
         adjustShotRpm();
         intakeAndShoot();
-        flowerButtons();
     }
 
     /** Dpad up/down: shot RPM +/- RPM_STEP (once per press). Dpad left: reset. */
@@ -157,15 +153,6 @@ public class FinalTeleOp extends LinearOpMode {
         }
         prevDpadUp = gamepad1.dpad_up;
         prevDpadDown = gamepad1.dpad_down;
-    }
-
-    /** A / B: flowers to their A or B position. */
-    private void flowerButtons() {
-        if (gamepad1.a) {
-            flower.setPositions(Constants.FLOWER1_A_POS, Constants.FLOWER2_A_POS, "A");
-        } else if (gamepad1.b) {
-            flower.setPositions(Constants.FLOWER1_B_POS, Constants.FLOWER2_B_POS, "B");
-        }
     }
 
     private void driveFromSticks() {
@@ -235,6 +222,13 @@ public class FinalTeleOp extends LinearOpMode {
         }
         prevY = gamepad1.y;
 
+        // X: toggle ALL OFF (flywheel, intake, transfer1, transfer2)
+        if (gamepad1.x && !prevX) {
+            allOff = !allOff;
+            if (allOff) flywheelToggle = false; // don't jump back to full speed when turned back on
+        }
+        prevX = gamepad1.x;
+
         // Either driver: LT = intake, LB = both transfers.
         // Driver 2 Y = intake + both transfers.
         // Driver 2 RT reverses the intake, RB reverses both transfers.
@@ -282,6 +276,14 @@ public class FinalTeleOp extends LinearOpMode {
         intake.setTransfer1Direction(transferReverse ? -1 : transfer1On ? 1 : 0);
         intake.setTransfer2Direction(transferReverse ? -1 : transfer2On ? 1 : 0);
         shooter.setFeeding((transfer1On || transfer2On) && !transferReverse); // CSV log marks when a transfer is pushing
+
+        // X ALL OFF wins over every button above (ball block still follows driver 2 A/B).
+        if (allOff) {
+            intakeOn = transfer1On = transfer2On = intakeReverse = transferReverse = flywheelOn = false;
+            shooter.setTargetRpm(0);
+            intake.stopFeed();
+            shooter.setFeeding(false);
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -312,6 +314,7 @@ public class FinalTeleOp extends LinearOpMode {
 
     /** One line for the drivers: is it safe to feed a ball? */
     private String shooterStatus() {
+        if (allOff) return "ALL OFF (X to turn back on)";
         if (!flywheelOn) {
             return shooter.getTargetRpm() > 0
                     ? String.format(java.util.Locale.US, "idle (%.0f RPM)", shooter.getCurrentRpm())
@@ -338,7 +341,6 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Shots measured", shooter.getShotsMeasured());
         telemetry.addData("CSV log", shooter.getLogPath());
         telemetry.addData("CSV rows", shooter.getLogRows());
-        telemetry.addData("Flowers (A / B)", flower.getStatus());
         telemetry.addData("Drive mode", "ROBOT-CENTRIC");
         telemetry.addData("Slow mode", slowMode ? "ON" : "OFF");
         telemetry.addData("Drive voltage scale", driveVoltageScale());
@@ -401,7 +403,7 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Wheels FL/FR/BL/BR", "%.2f / %.2f / %.2f / %.2f",
                 drivetrain.getFrontLeftPower(), drivetrain.getFrontRightPower(),
                 drivetrain.getBackLeftPower(), drivetrain.getBackRightPower());
-        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off  A/B=flowers | D2: A=block open+idle off  B=block closed+idle on  LT=intake  LB=transfer  Y=intake+transfer  RT=intake REV  RB=transfer REV");
+        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off  X=ALL OFF toggle | D2: A=block open+idle off  B=block closed+idle on  LT=intake  LB=transfer  Y=intake+transfer  RT=intake REV  RB=transfer REV");
         telemetry.update();
 
     }

@@ -61,7 +61,7 @@ public class Constants {
     // MIN_POWER makes the robot start moving as soon as the stick leaves the deadzone
     // (before, squaring gave only 0.25 power at half stick, too little to move).
     // CURVE 1 = linear, 2 = old squared feel; in between = fine control but quick response.
-    public static double MAX_DRIVE_POWER   = 0.9;  // top drive/strafe power at full left stick (0-1)
+    public static double MAX_DRIVE_POWER   = 1.0;  // top drive/strafe power at full left stick (0-1)
     public static double TURN_SENSITIVITY  = 0.5;  // turn power at full right stick (0-1). Was 0.4 (2026-11-29: a bit faster)
     public static double DRIVE_CURVE       = 1.5;  // stick response curve for drive, strafe and turn
     public static double DRIVE_MIN_POWER   = 0.08; // power just outside the deadzone. Raise if it still won't creep, lower if it jumps

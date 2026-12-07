@@ -24,7 +24,7 @@ public class ParkPaths {
 
         // ---- PUT POSES HERE (x, y, heading) ----
         start = pose(14.6781, 133.9276, 270); // robot against the wall
-        park = pose(10, 121.2188, 270);       // parking spot
+        park = pose(10, 94.2188, 270);       // parking spot
     }
 
     private Pose pose(double x, double y, double heading) {
