@@ -1,4 +1,6 @@
-package org.firstinspires.ftc.teamcode;
+package org.firstinspires.ftc.teamcode.firstcomp;
+
+import org.firstinspires.ftc.teamcode.Constants;
 
 import com.acmerobotics.dashboard.FtcDashboard;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
@@ -9,10 +11,17 @@ import com.qualcomm.robotcore.util.ElapsedTime;
 
 import org.firstinspires.ftc.teamcode.subsystems.Drivetrain;
 import org.firstinspires.ftc.teamcode.subsystems.Intake;
-import org.firstinspires.ftc.teamcode.subsystems.Shooter;
+import org.firstinspires.ftc.teamcode.subsystems.VelocityShooter;
 
 /**
- * Final TeleOp for Cyber2627.
+ * Final TeleOp Velocity: same as Final TeleOp (same controls, drive, intake idle, flywheel idle),
+ * but the flywheel uses the hub's built-in velocity control (setVelocity, see VelocityShooter)
+ * instead of our PIDF + bang-bang + setPower. Final TeleOp itself is unchanged.
+ *
+ * The flywheel stays LOCKED (never spins) until the flywheel motor's power wires are swapped and
+ * Constants.FLYWHEEL_WIRES_SWAPPED = true. Everything else (drive, intake, transfer, block) works.
+ * Tune the hub gains live in Dashboard under VelocityShooter (VEL_P, VEL_I, VEL_D).
+ * CSV logs go to shooter_vel_NNN.csv so they can be compared with Final TeleOp's shooter_NNN.csv.
  *
  * Driver 1 (gamepad1) drives, intakes and shoots:
  *   Left stick Y    - forward / back (max MAX_DRIVE_POWER)
@@ -31,12 +40,10 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  *   Dpad Left       - reset shot RPM to TELEOP_SHOT_RPM
  *   Y               - toggle flywheel spinning at shot RPM without holding RT
  *                     (no feeding; for PIDF tuning and pre-spinning)
- *   X               - toggle ALL OFF: flywheel, intake, transfer1 and transfer2 stop and
- *                     ignore their buttons (no idle either). Press X again to turn them back on.
  *
- * PIDF tuning (same as the Nov 11 TeleOp): open FTC Dashboard
- * (http://192.168.43.1:8080/dash), graph Target RPM / Current RPM / Error RPM,
- * and edit kP/kS/kV/kA under FlywheelPIDF in the Configuration tab (save each edit).
+ * Tuning: open FTC Dashboard (http://192.168.43.1:8080/dash), graph Target RPM / Current RPM /
+ * Error RPM, and edit VEL_P / VEL_I / VEL_D under VelocityShooter (save each edit).
+ * F comes from kS / kV under FlywheelPIDF, so re-run Flywheel Characterize if those change.
  *
  * Driving is robot-centric: forward is always the way the robot faces.
  *   No rumble (our controllers don't have it): the first telemetry line shows shooter status.
@@ -56,13 +63,13 @@ import org.firstinspires.ftc.teamcode.subsystems.Shooter;
  *
  * Nothing moves during INIT (G403). All numbers live in Constants.java.
  */
-@TeleOp(name = "Final TeleOp", group = "Competition")
-public class FinalTeleOp extends LinearOpMode {
+@TeleOp(name = "Final TeleOp Velocity", group = "Competition")
+public class FinalTeleOpVelocity extends LinearOpMode {
 
 
     private Drivetrain drivetrain;
     private Intake intake;
-    private Shooter shooter;
+    private VelocityShooter shooter;
 
     // Driver 1 state
     private boolean slowMode = false;
@@ -81,8 +88,6 @@ public class FinalTeleOp extends LinearOpMode {
     private boolean prevDpadDown = false;
     private boolean prevY = false;
     private boolean flywheelToggle = false; // Y: keep the flywheel spinning without RT
-    private boolean prevX = false;
-    private boolean allOff = false; // X: flywheel, intake and both transfers forced off
 
     private final ElapsedTime telemetryTimer = new ElapsedTime(); // see TELEMETRY_INTERVAL_MS
 
@@ -104,7 +109,7 @@ public class FinalTeleOp extends LinearOpMode {
 
         drivetrain = new Drivetrain(hardwareMap);
         intake = new Intake(hardwareMap);
-        shooter = new Shooter(hardwareMap);
+        shooter = new VelocityShooter(hardwareMap);
 
         telemetry.addLine("Ready. Nothing moves until START.");
         telemetry.update();
@@ -222,13 +227,6 @@ public class FinalTeleOp extends LinearOpMode {
         }
         prevY = gamepad1.y;
 
-        // X: toggle ALL OFF (flywheel, intake, transfer1, transfer2)
-        if (gamepad1.x && !prevX) {
-            allOff = !allOff;
-            if (allOff) flywheelToggle = false; // don't jump back to full speed when turned back on
-        }
-        prevX = gamepad1.x;
-
         // Either driver: LT = intake, LB = both transfers.
         // Driver 2 Y = intake + both transfers.
         // Driver 2 RT reverses the intake, RB reverses both transfers.
@@ -265,7 +263,7 @@ public class FinalTeleOp extends LinearOpMode {
         if (intakeReverse) {
             intake.setIntakeDirection(-1);
         } else if (intakeOn) {
-            intake.setIntakePower(Constants.TELEOP_INTAKE_POWER); // 0.8 while held
+            intake.setIntakeDirection(1);
         } else {
             if (intakeIdleOn) {
                 intake.setIntakeIdle();
@@ -276,14 +274,6 @@ public class FinalTeleOp extends LinearOpMode {
         intake.setTransfer1Direction(transferReverse ? -1 : transfer1On ? 1 : 0);
         intake.setTransfer2Direction(transferReverse ? -1 : transfer2On ? 1 : 0);
         shooter.setFeeding((transfer1On || transfer2On) && !transferReverse); // CSV log marks when a transfer is pushing
-
-        // X ALL OFF wins over every button above (ball block still follows driver 2 A/B).
-        if (allOff) {
-            intakeOn = transfer1On = transfer2On = intakeReverse = transferReverse = flywheelOn = false;
-            shooter.setTargetRpm(0);
-            intake.stopFeed();
-            shooter.setFeeding(false);
-        }
     }
 
     // ---------------------------------------------------------------------
@@ -314,7 +304,8 @@ public class FinalTeleOp extends LinearOpMode {
 
     /** One line for the drivers: is it safe to feed a ball? */
     private String shooterStatus() {
-        if (allOff) return "ALL OFF (X to turn back on)";
+        if (!shooter.isUnlocked()) return "LOCKED (swap flywheel wires + FLYWHEEL_WIRES_SWAPPED)";
+        if (shooter.getFault() != null) return "FAULT - " + shooter.getFault();
         if (!flywheelOn) {
             return shooter.getTargetRpm() > 0
                     ? String.format(java.util.Locale.US, "idle (%.0f RPM)", shooter.getCurrentRpm())
@@ -326,19 +317,27 @@ public class FinalTeleOp extends LinearOpMode {
 
     private void sendTelemetry() {
         telemetry.addData("SHOOTER", shooterStatus());
-        telemetry.addData("Flywheel mode", shooter.getMode());
-        telemetry.addData("Bang-bang active (1/0)", "BANG-BANG".equals(shooter.getMode()) ? 1 : 0); // number so Dashboard can graph it
+        telemetry.addData("Flywheel state", shooter.getState());
         telemetry.addData("Current RPM", shooter.getCurrentRpm());
-        telemetry.addData("Raw RPM", shooter.getRawRpm());
-        telemetry.addData("Kalman on", Constants.USE_KALMAN);
-        telemetry.addData("Kalman gain", shooter.getKalmanGain());
-        // Shot meter: shoot one ball, read these three
+        telemetry.addData("Target RPM", shooter.getTargetRpm());
+        // Plain numbers (no format strings) so FTC Dashboard can graph them
+        telemetry.addData("Error RPM", shooter.getTargetRpm() > 0
+                ? shooter.getTargetRpm() - shooter.getCurrentRpm() : 0);
+        telemetry.addData("Shot RPM (dpad)", shotRpm);
+        telemetry.addData("Idle RPM", Constants.FLYWHEEL_IDLE_RPM);
+        telemetry.addData("Flywheel (RT / Y)", flywheelOn ? "ON" : "idle");
+        telemetry.addData("Flywheel on (Y)", flywheelToggle);
+        telemetry.addData("Shooter ready", flywheelOn && shooter.isReady());
+        // Shot meter: shoot one ball, read these
         telemetry.addData("LAST SHOT lowest RPM", shooter.getLastLowestRpm());
         telemetry.addData("LAST SHOT recovery (s)", shooter.getLastRecoverSec());
         telemetry.addData("LAST SHOT overshoot (RPM)", shooter.getLastOvershootRpm());
-        telemetry.addData("LAST SHOT full power (s)", shooter.getLastBangSec());
-        telemetry.addData("Bang-bang triggers", shooter.getBangTriggers());
         telemetry.addData("Shots measured", shooter.getShotsMeasured());
+        telemetry.addData("Hub P / I / D", "%.3f / %.3f / %.3f",
+                VelocityShooter.VEL_P, VelocityShooter.VEL_I, VelocityShooter.VEL_D);
+        telemetry.addData("Hub F (from kS/kV)", shooter.getHubF());
+        telemetry.addData("Flywheel current (A)", shooter.getFlywheelCurrent());
+        telemetry.addData("Battery (V)", shooter.getBatteryVoltage());
         telemetry.addData("CSV log", shooter.getLogPath());
         telemetry.addData("CSV rows", shooter.getLogRows());
         telemetry.addData("Drive mode", "ROBOT-CENTRIC");
@@ -347,21 +346,10 @@ public class FinalTeleOp extends LinearOpMode {
         telemetry.addData("Intake (LT / D2 Y / D2 RT rev)", intakeReverse ? "REVERSE" : intakeOn ? "ON" : intakeIdleOn ? "idle" : "off (D2 A)");
         telemetry.addData("Transfer1 (LB / D2 Y / D2 RB rev)", transferReverse ? "REVERSE" : transfer1On ? "ON" : "off");
         telemetry.addData("Transfer2 (LB / D2 Y / D2 RB rev)", transferReverse ? "REVERSE" : transfer2On ? "ON" : "off");
-        telemetry.addData("Flywheel (RT / Y)", flywheelOn ? "ON" : "idle");
-        telemetry.addData("Idle RPM", Constants.FLYWHEEL_IDLE_RPM);
-        telemetry.addData("Shot RPM (dpad)", shotRpm);
-        telemetry.addData("Target RPM", shooter.getTargetRpm());
-        telemetry.addData("Flywheel on (Y)", flywheelToggle);
-        // Plain numbers (no format strings) so FTC Dashboard can graph them
-        telemetry.addData("Error RPM", shooter.getTargetRpm() > 0
-                ? shooter.getTargetRpm() - shooter.getCurrentRpm() : 0);
-        telemetry.addData("Flywheel current (A)", shooter.getFlywheelCurrent());
-        telemetry.addData("Encoder (ticks/s)", shooter.getEncoderTicksPerSec());
-        telemetry.addData("Encoder position (ticks)", shooter.getEncoderPosition());
-        telemetry.addData("Flywheel power", shooter.getPower());
-        telemetry.addData("Battery (V)", shooter.getBatteryVoltage());
+        telemetry.addData("Ball block", blockOpen
+                ? "OPEN (" + Constants.BALL_BLOCK_OPEN + ")"
+                : "CLOSED (" + Constants.BALL_BLOCK_CLOSED + ")");
 
-        // Current draw of every motor (amps). Plain numbers so Dashboard can graph them.
         if (Constants.SHOW_MOTOR_CURRENT) {
             double fl = drivetrain.getFrontLeftCurrent();
             double fr = drivetrain.getFrontRightCurrent();
@@ -382,29 +370,10 @@ public class FinalTeleOp extends LinearOpMode {
             telemetry.addData("Amps TOTAL", fl + fr + bl + br + in + t1 + t2 + fw);
         }
 
-        // Flywheel tuning constants (FlywheelPIDF + Constants)
-        telemetry.addData("kP", FlywheelPIDF.kP);
-        telemetry.addData("kI", FlywheelPIDF.kI);
-        telemetry.addData("kD", FlywheelPIDF.kD);
-        telemetry.addData("kS", FlywheelPIDF.kS);
-        telemetry.addData("kV", FlywheelPIDF.kV);
-        telemetry.addData("kA", FlywheelPIDF.kA);
-        telemetry.addData("Ticks per rev", FlywheelPIDF.TICKS_PER_REV);
-        telemetry.addData("Nominal voltage", Constants.NOMINAL_VOLTAGE);
-        telemetry.addData("RPM tolerance", Constants.RPM_TOLERANCE);
-        telemetry.addData("Ready hold (s)", Constants.READY_HOLD_SEC);
-        telemetry.addData("Bang-bang on", Constants.USE_BANG_BANG);
-        telemetry.addData("Bang-bang enter (RPM below)", Constants.BANG_BANG_ENTER_RPM);
-        telemetry.addData("Bang-bang exit (RPM below)", Constants.BANG_BANG_EXIT_RPM);
-        telemetry.addData("Shooter ready", flywheelOn && shooter.isReady());
-        telemetry.addData("Ball block", blockOpen
-                ? "OPEN (" + Constants.BALL_BLOCK_OPEN + ")"
-                : "CLOSED (" + Constants.BALL_BLOCK_CLOSED + ")");
         telemetry.addData("Wheels FL/FR/BL/BR", "%.2f / %.2f / %.2f / %.2f",
                 drivetrain.getFrontLeftPower(), drivetrain.getFrontRightPower(),
                 drivetrain.getBackLeftPower(), drivetrain.getBackRightPower());
-        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off  X=ALL OFF toggle | D2: A=block open+idle off  B=block closed+idle on  LT=intake  LB=transfer  Y=intake+transfer  RT=intake REV  RB=transfer REV");
+        telemetry.addLine("LS=drive/strafe  RS X=turn  RB=slow  LT=intake  LB=transfer  RT=flywheel  Dpad U/D=RPM  Dpad L=reset RPM  Y=flywheel on/off | D2: A=block open+idle off  B=block closed+idle on  LT=intake  LB=transfer  Y=intake+transfer  RT=intake REV  RB=transfer REV");
         telemetry.update();
-
     }
 }

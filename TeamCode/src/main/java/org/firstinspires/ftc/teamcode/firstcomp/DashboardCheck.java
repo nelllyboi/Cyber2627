@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode;
+package org.firstinspires.ftc.teamcode.firstcomp;
 
 import android.app.Activity;
 import android.content.Context;

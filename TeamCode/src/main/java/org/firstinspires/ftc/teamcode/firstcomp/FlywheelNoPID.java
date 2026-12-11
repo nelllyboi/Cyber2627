@@ -1,6 +1,8 @@
-package org.firstinspires.ftc.teamcode;
+package org.firstinspires.ftc.teamcode.firstcomp;
+import org.firstinspires.ftc.teamcode.Constants;
 
 import com.acmerobotics.dashboard.FtcDashboard;
+import com.acmerobotics.dashboard.config.Config;
 import com.acmerobotics.dashboard.telemetry.MultipleTelemetry;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -8,23 +10,17 @@ import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.Servo;
+import com.qualcomm.robotcore.hardware.VoltageSensor;
+
+import org.firstinspires.ftc.robotcore.external.navigation.CurrentUnit;
 
 /**
- * Flywheel tuning TeleOp for Cyber2627.
+ * Flywheel TeleOp for Cyber2627 with NO PID.
  *
- * The flywheel control math lives in {@link FlywheelPIDF}. Ball block positions
- * come from {@link BallBlockTest} (BLOCK_MIN / BLOCK_MAX).
- *
- * Live tuning: open FTC Dashboard (http://192.168.43.1:8080/dash), add
- * Target RPM and Current RPM to the Graph, and edit kP / kV / kS / etc. under
- * FlywheelPIDF in the Configuration tab. Hit save on each field after editing.
- * Copy final values into the code so they survive an app restart.
- *
- * Tuning order:
- *   kS = minimum power to make the flywheel start spinning  -> tune FIRST
- *   kV = power per RPM, gets you to the target RPM           -> tune SECOND
- *   kP = corrects the remaining error                        -> tune THIRD
- *   kA = extra power while the target RPM is changing        -> tune LAST
+ * The flywheel is open loop: dpad up/down raises or lowers the power sent to
+ * the motor (the "voltage input") by POWER_STEP. Power is a fraction of battery
+ * voltage, so 0.50 power is roughly half of whatever the battery is putting out.
+ * Ball block positions come from {@link BallBlockTest} (BLOCK_MIN / BLOCK_MAX).
  *
  * Hardware config names (rename the constants below to match your Driver Station):
  *   "shooter"        - flywheel motor
@@ -37,12 +33,12 @@ import com.qualcomm.robotcore.hardware.Servo;
  *   A            - toggle flywheel on/off
  *   B            - toggle both transfer motors on/off
  *   X            - toggle intake motor on/off
- *   Dpad Left    - ball block BLOCKING (BallBlockTest.BLOCK_MIN)
- *   Dpad Right   - ball block OPEN     (BallBlockTest.BLOCK_MAX)
- *   Dpad Up/Down - raise / lower target RPM by RPM_STEP
+ *   Y            - toggle ball block (MIN <-> MAX)
+ *   Dpad Up/Down - raise / lower flywheel power by POWER_STEP
  */
-@TeleOp(name = "TeleOp", group = "Test")
-public class TeleOpTest extends LinearOpMode {
+@TeleOp(name = "Flywheel No PID", group = "Test")
+@Config
+public class FlywheelNoPID extends LinearOpMode {
 
     // --- Hardware config names ---
     private static final String FLYWHEEL_NAME  = "shooter";
@@ -52,8 +48,8 @@ public class TeleOpTest extends LinearOpMode {
     private static final String BALL_BLOCK_NAME = BallBlockTest.BALL_BLOCK_NAME;
 
     // --- Tuning ---
-    private static final double RPM_STEP        = 100;   // RPM change per dpad press
-    private static final double START_RPM       = 1000;  // initial target RPM
+    private static final double POWER_STEP      = 0.05;  // power change per dpad press
+    private static final double START_POWER     = 0.50;  // initial flywheel power
     private static final double INTAKE_POWER    = -1.0;
     private static final double TRANSFER_POWER  = 1.0;
     private static final double TRANSFER2_POWER = 1.0;   // flip sign if it spins the wrong way
@@ -63,19 +59,20 @@ public class TeleOpTest extends LinearOpMode {
     private DcMotorEx transfer;
     private DcMotorEx transfer2;
     private Servo ballBlock;
-    private FlywheelPIDF flywheelPID;
+    private VoltageSensor batteryVoltage;
 
-    private double targetRPM = START_RPM;
+    private double flywheelPower = START_POWER;
 
     private boolean flywheelOn = false;
     private boolean transferOn = false;
     private boolean intakeOn = false;
-    private double blockPos = BallBlockTest.BLOCK_MAX;  // start open
+    private boolean blockOn = false;
 
     // Rising-edge state
     private boolean aPressed = false;
     private boolean bPressed = false;
     private boolean xPressed = false;
+    private boolean yPressed = false;
     private boolean dUPressed = false;
     private boolean dDPressed = false;
 
@@ -98,23 +95,17 @@ public class TeleOpTest extends LinearOpMode {
         transfer2 = hardwareMap.get(DcMotorEx.class, TRANSFER2_NAME);
         transfer2.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
-        // Note: moving a servo in INIT breaks G403 in a match. Fine for this test OpMode.
         ballBlock = hardwareMap.get(Servo.class, BALL_BLOCK_NAME);
-        ballBlock.setPosition(blockPos);
+        ballBlock.setPosition(BallBlockTest.BLOCK_MIN);
 
-        // Single-motor flywheel. For a dual-motor flywheel, fetch a second
-        // DcMotorEx and use: new FlywheelPIDF(hardwareMap, flywheelMotor, flywheelMotor2);
-        flywheelPID = new FlywheelPIDF(hardwareMap, flywheelMotor);
+        batteryVoltage = hardwareMap.voltageSensor.iterator().next();
 
-        telemetry.addLine("Ready. A = flywheel, B = transfer, X = intake, Dpad Left = block, Dpad Right = open, Dpad = RPM.");
+        telemetry.addLine("Ready. A = flywheel, B = transfer, X = intake, Y = ball block, Dpad = power.");
         telemetry.update();
 
         waitForStart();
 
         while (opModeIsActive()) {
-            double currentRPM = flywheelPID.getRPM();
-            double power = 0;
-
             // Transfer motors on/off (both together)
             if (transferOn) {
                 transfer.setPower(TRANSFER_POWER);
@@ -131,8 +122,8 @@ public class TeleOpTest extends LinearOpMode {
                 intake.setPower(0);
             }
 
-            // Ball block servo
-            ballBlock.setPosition(blockPos);
+            // Ball block servo (MAX = blocking, MIN = open)
+            ballBlock.setPosition(blockOn ? BallBlockTest.BLOCK_MAX : BallBlockTest.BLOCK_MIN);
 
             // A: toggle flywheel
             if (gamepad1.a) {
@@ -164,64 +155,60 @@ public class TeleOpTest extends LinearOpMode {
                 xPressed = false;
             }
 
-            // Dpad left: ball block blocking, dpad right: ball block open
-            if (gamepad1.dpad_left) {
-                blockPos = BallBlockTest.BLOCK_MIN;
-            } else if (gamepad1.dpad_right) {
-                blockPos = BallBlockTest.BLOCK_MAX;
+            // Y: toggle ball block
+            if (gamepad1.y) {
+                if (!yPressed) {
+                    blockOn = !blockOn;
+                    yPressed = true;
+                }
+            } else {
+                yPressed = false;
             }
 
-            // Dpad up: raise target RPM
+            // Dpad up: raise flywheel power
             if (gamepad1.dpad_up) {
                 if (!dUPressed) {
-                    targetRPM += RPM_STEP;
+                    flywheelPower = Math.min(1.0, flywheelPower + POWER_STEP);
                     dUPressed = true;
                 }
             } else {
                 dUPressed = false;
             }
 
-            // Dpad down: lower target RPM
+            // Dpad down: lower flywheel power
             if (gamepad1.dpad_down) {
                 if (!dDPressed) {
-                    targetRPM -= RPM_STEP;
+                    flywheelPower = Math.max(0.0, flywheelPower - POWER_STEP);
                     dDPressed = true;
                 }
             } else {
                 dDPressed = false;
             }
 
-            // Drive the flywheel
-            if (flywheelOn) {
-                power = flywheelPID.controller(targetRPM, currentRPM);
-                power = Math.max(0, Math.min(1, power));
-                flywheelPID.setPower(power);
-            } else {
-                flywheelPID.setPower(0);
-            }
+            // Drive the flywheel (open loop, no PID)
+            double appliedPower = flywheelOn ? flywheelPower : 0;
+            flywheelMotor.setPower(appliedPower);
+
+            double battery = batteryVoltage.getVoltage();
 
             // Plain numbers (no format strings) so Dashboard can graph them
             telemetry.addData("Flywheel Active", flywheelOn ? "Yes" : "No");
-            telemetry.addData("Target RPM", targetRPM);
-            telemetry.addData("Current RPM", currentRPM);
-            telemetry.addData("Error RPM", flywheelOn ? (targetRPM - currentRPM) : 0);
-            telemetry.addData("Motor Power", power);
-            telemetry.addData("Flywheel Current (A)", "%.2f", flywheelPID.getCurrent());
+            telemetry.addData("Flywheel Power", flywheelPower);
+            telemetry.addData("Approx Voltage", appliedPower * battery);
+            telemetry.addData("Battery Voltage", battery);
+            telemetry.addData("Flywheel Velocity (ticks/s)", flywheelMotor.getVelocity());
+            telemetry.addData("Flywheel Current (A)", "%.2f", flywheelMotor.getCurrent(CurrentUnit.AMPS));
             telemetry.addData("Transfer (both)", transferOn ? "ON" : "OFF");
             telemetry.addData("Intake", intakeOn ? "ON" : "OFF");
-            telemetry.addData("Ball Block", blockPos == BallBlockTest.BLOCK_MIN ? "BLOCKING" : "OPEN");
-            telemetry.addData("Ball Block Pos", blockPos);
-            telemetry.addData("kS", FlywheelPIDF.kS);
-            telemetry.addData("kV", FlywheelPIDF.kV);
-            telemetry.addData("kA", FlywheelPIDF.kA);
-            telemetry.addLine("A=Flywheel  B=Transfer  X=Intake  DpadL=Block  DpadR=Open  Dpad Up/Down=RPM");
+            telemetry.addData("Ball Block", blockOn ? "BLOCKING" : "OPEN");
+            telemetry.addLine("A=Flywheel  B=Transfer  X=Intake  Y=Block  Dpad Up/Down=Power");
             telemetry.update();
-
         }
 
-        flywheelPID.setPower(0);
+        flywheelMotor.setPower(0);
         intake.setPower(0);
         transfer.setPower(0);
         transfer2.setPower(0);
+        ballBlock.setPosition(BallBlockTest.BLOCK_MIN);
     }
 }

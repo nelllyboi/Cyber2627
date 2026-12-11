@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode.noahswork;
+package org.firstinspires.ftc.teamcode.firstcomp;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
