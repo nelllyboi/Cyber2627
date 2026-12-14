@@ -34,6 +34,12 @@ public class Shooter {
     private double currentRpm = 0; // RPM used for control (filtered if USE_KALMAN is on)
     private double rawRpm = 0;     // RPM straight from the encoder
     private final KalmanFilter1D rpmFilter = new KalmanFilter1D();
+    private final PositionWindowRpm posWindow = new PositionWindowRpm();      // RPM_SOURCE 1
+    private final FlywheelModelFilter modelFilter = new FlywheelModelFilter(); // RPM_SOURCE 2
+    private int rpmSource = 0;          // source actually used this loop (2 falls back to 0 without kA)
+    private int shotBoostLoops = 0;     // loops left with the model filter's Q raised (ball hit)
+    private double lastPowerNominal = 0; // power sent last loop, at NOMINAL_VOLTAGE (model filter input)
+    private double fastRpm = 0;         // RPM for bang-bang and dipDetected (hub reading in sources 1/2)
     private boolean wasSpinning = false;
     private double power = 0;
     private double batteryVolts = 12.0; // read once per update()
@@ -89,16 +95,50 @@ public class Shooter {
     public void update() {
         rawRpm = flywheel.getRPM();
         batteryVolts = battery.getVoltage(); // one hub read per loop, reused below
-        if (Constants.USE_KALMAN) {
+        boolean starting = targetRpm > 0 && !wasSpinning;
+
+        int source = Constants.RPM_SOURCE;
+        if (source == 2 && Constants.FLYWHEEL_MODEL_KA <= 0) source = 0; // no kA measured yet
+        if (source != 1 && source != 2) source = 0;
+
+        // Position window always runs (bulk-cached read) so it has history when switched on.
+        double windowRpm = posWindow.update(
+                Constants.FLYWHEEL_ENCODER_SIGN * flywheel.getEncoderPosition(),
+                FlywheelPIDF.TICKS_PER_REV, Constants.POS_WINDOW_SEC, rawRpm);
+
+        if (source == 2) {
+            if (starting || rpmSource != 2) {
+                modelFilter.reset(rawRpm, Constants.MODEL_KF_R);
+            }
+            // A ball slows the wheel in a way the model can't predict: trust the reading
+            // more while feeding and for a few loops after a big jump.
+            boolean boost = feeding || shotBoostLoops > 0;
+            double q = Constants.MODEL_KF_Q * (boost ? Constants.MODEL_KF_SHOT_Q_MULT : 1);
+            currentRpm = modelFilter.update(rawRpm, lastPowerNominal,
+                    FlywheelPIDF.kS, FlywheelPIDF.kV, Constants.FLYWHEEL_MODEL_KA,
+                    q, Constants.MODEL_KF_R);
+            if (Math.abs(modelFilter.getInnovation()) > Constants.MODEL_KF_JUMP_RPM) {
+                shotBoostLoops = 3;
+            } else if (shotBoostLoops > 0) {
+                shotBoostLoops--;
+            }
+        } else if (source == 1) {
+            currentRpm = windowRpm;
+        } else if (Constants.USE_KALMAN) {
             // Start the filter at the real reading when the flywheel turns on, so it doesn't lag from 0.
-            if (targetRpm > 0 && !wasSpinning) {
+            if (starting) {
                 rpmFilter.reset(rawRpm);
             }
             currentRpm = rpmFilter.update(rawRpm, Constants.KALMAN_Q, Constants.KALMAN_R);
         } else {
-            rpmFilter.reset(rawRpm); // keep it ready to switch on without a jump
             currentRpm = rawRpm;
         }
+        if (source != 0 || !Constants.USE_KALMAN) {
+            rpmFilter.reset(rawRpm); // keep it ready to switch on without a jump
+        }
+        rpmSource = source;
+        // Sources 1/2: bang-bang and dip detection use the fast hub reading (no delay on shots).
+        fastRpm = source == 0 ? currentRpm : rawRpm;
         wasSpinning = targetRpm > 0;
 
         if (targetRpm <= 0) {
@@ -111,7 +151,7 @@ public class Shooter {
             double pidfPower = flywheel.controller(targetRpm, currentRpm) * voltageScale;
 
             // Two thresholds: turn on below ENTER, turn off once within EXIT.
-            double error = targetRpm - currentRpm;
+            double error = targetRpm - fastRpm;
             if (!Constants.USE_BANG_BANG || Constants.SHOOTER_OPEN_LOOP || feedforwardOnly) {
                 bangActive = false;
             } else if (error > Constants.BANG_BANG_ENTER_RPM) {
@@ -146,6 +186,7 @@ public class Shooter {
             power = Math.max(0, Math.min(1, power));
         }
         flywheel.setPower(power);
+        lastPowerNominal = power * batteryVolts / Constants.NOMINAL_VOLTAGE; // model filter input next loop
 
         // Restart the "at speed" timer whenever the flywheel falls out of tolerance.
         boolean atSpeed = isAtSpeed();
@@ -163,7 +204,7 @@ public class Shooter {
         if (!Constants.LOG_SHOOTER_CSV) return;
         if (csv == null) {
             csv = new CsvLogger("shooter",
-                    "time_s,loop_ms,target_rpm,current_rpm,raw_rpm,power,mode,feeding,flywheel_amps,battery_v");
+                    "time_s,loop_ms,target_rpm,current_rpm,raw_rpm,power,mode,feeding,flywheel_amps,battery_v,rpm_source");
             csvTimer.reset();
             csvLoopTimer.reset();
         }
@@ -175,7 +216,8 @@ public class Shooter {
                 String.format(java.util.Locale.US, "%.3f", power), mode,
                 feeding ? 1 : 0,
                 String.format(java.util.Locale.US, "%.2f", flywheel.getCurrent()),
-                String.format(java.util.Locale.US, "%.2f", batteryVolts));
+                String.format(java.util.Locale.US, "%.2f", batteryVolts),
+                rpmSource);
     }
 
     /** For the CSV log only: tell the shooter whether the transfer is feeding balls right now. */
@@ -252,7 +294,7 @@ public class Shooter {
 
     /** RPM has dropped far enough below target that a ball just went through. */
     public boolean dipDetected() {
-        return targetRpm > 0 && currentRpm < targetRpm - Constants.SHOT_DIP_RPM;
+        return targetRpm > 0 && fastRpm < targetRpm - Constants.SHOT_DIP_RPM;
     }
 
     public void openBallBlock() {
@@ -270,6 +312,14 @@ public class Shooter {
     /** Kalman gain K (0-1): how much each new reading counts. 0 when the filter is off. */
     public double getKalmanGain() { return Constants.USE_KALMAN ? rpmFilter.getGain() : 0; }
     public double getPower() { return power; }
+    /** RPM source used this loop: "0 hub", "1 window", "2 model" (2 shows as 0 until FLYWHEEL_MODEL_KA is set). */
+    public String getRpmSourceName() {
+        String name = rpmSource == 2 ? "2 model" : rpmSource == 1 ? "1 window" : "0 hub";
+        if (Constants.RPM_SOURCE == 2 && rpmSource != 2) name += " (set FLYWHEEL_MODEL_KA!)";
+        return name;
+    }
+    /** Model filter gain K (0-1) when RPM_SOURCE = 2, else 0. */
+    public double getModelGain() { return rpmSource == 2 ? modelFilter.getGain() : 0; }
     /** Which controller ran this loop: OFF, BANG-BANG or PIDF. */
     public String getMode() { return mode; }
     /** Last measured shot: lowest RPM after the dip. */

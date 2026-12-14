@@ -145,6 +145,24 @@ public class Constants {
     public static boolean USE_KALMAN = false; // off = exactly the tuned behavior
     public static double KALMAN_Q = 100;      // bigger = follows changes faster, less smoothing
     public static double KALMAN_R = 100;      // bigger = more smoothing, more lag
+    // NOTE: with fixed Q/R the filter above is just a moving average (Q = R = 100 -> gain 0.62,
+    // ~0.6 loop of lag, barely smooths). RPM_SOURCE 1 or 2 below are the real fixes.
+
+    // Where the flywheel RPM used for control comes from (PIDF, "ready", shot meter):
+    //   0 = hub getVelocity() (+ old USE_KALMAN if on). What we competed with on 2026-12-06.
+    //   1 = encoder position change over POS_WINDOW_SEC (Option A). Smoother, ~POS_WINDOW_SEC/2 delay.
+    //   2 = model-based Kalman filter (Option B). Needs FLYWHEEL_MODEL_KA > 0 (Flywheel Step Test);
+    //       falls back to 0 until it is set.
+    // In 1 and 2, bang-bang and dipDetected() still use the fast hub reading so shot dips are
+    // caught right away. Raw RPM in telemetry/CSV is always the hub reading.
+    public static int    RPM_SOURCE = 0;
+    public static double POS_WINDOW_SEC = 0.10;
+    // Model filter settings (RPM_SOURCE = 2). All in "power at NOMINAL_VOLTAGE" units like kS/kV.
+    public static double FLYWHEEL_MODEL_KA = 0;   // TODO run Flywheel Step Test: kA = kV * tau (power per RPM/s)
+    public static double MODEL_KF_R = 375;        // TODO reading noise variance (RPM^2): Step Test prints it (raw RPM variance at steady speed)
+    public static double MODEL_KF_Q = 16;         // model error per loop (RPM^2). Smaller = smoother, trusts model more
+    public static double MODEL_KF_SHOT_Q_MULT = 20;   // Q x this while feeding or when the reading jumps (ball hit)
+    public static double MODEL_KF_JUMP_RPM = 150;     // |reading - prediction| above this = model missed (shot)
 
     // --- Auto shooting ---
     public static double START_SHOT_RPM   = 1550; // same as TeleOp shot RPM (2026-12-06, was 1500; undershooting); TODO check it scores from the auto start pose
